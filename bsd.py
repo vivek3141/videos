@@ -2273,7 +2273,13 @@ class ReadingTheStatement(Scene):
 
 
 class PartThree(PartScene):
-    CONFIG = {"n": 3, "title": "Counting intersections", "title_color": A_ORANGE}
+    CONFIG = {"n": 3, "title": "A proof sketch", "title_color": A_ORANGE}
+
+    def construct(self):
+        self.play(Write(words(f"Part {self.n}", y=2, scale=1.5)))
+        # The shorter title would otherwise write in only one second.
+        self.play(Write(words(self.title, scale=1.5, color=self.title_color)), run_time=2)
+        self.wait()
 
 
 class SharedValues(Scene):
@@ -3184,6 +3190,8 @@ class LastTriangle(Scene):
         self.wait(2)
 
 
+# The extended proof demonstrations remain available by class name. Keep
+# the main cut on the statement, with just the two examples in Part 3.
 SCENES_IN_ORDER = [
     ThisIsAnEllipticCurve,
     WhichCurve,
@@ -3216,12 +3224,6 @@ SCENES_IN_ORDER = [
     ReadingTheStatement,
     PartThree,
     SharedValues,
-    FixedPoints,
-    OneCondition,
-    SlidingIntervals,
-    MovingLines,
-    TwoBounds,
-    TheAverage,
     HiddenPoint,
     AreasRevisited,
     LastTriangle,
