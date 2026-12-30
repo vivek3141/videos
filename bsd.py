@@ -196,6 +196,52 @@ class ThisIsAnEllipticCurve(Scene):
         self.wait(1.5)
 
 
+class WhichCurve(Scene):
+    """Compare the two curves on the same scales used in FiniteOrInfinite."""
+
+    def construct(self):
+        axes, curves, titles, marks, labels = (VGroup() for _ in range(5))
+        for n, x, color in [(1, -3.5, A_PINK), (6, 3.5, A_AQUA)]:
+
+            def pos(u, v):
+                return pt(x - 0.82 + 1.54 * u, 0.76 * v)
+
+            axes.add(
+                VGroup(
+                    Line(pos(-1.36, 0), pos(2.53, 0)), Line(pos(0, -2.7), pos(0, 2.7))
+                ).set_stroke(A_GREY, 1.4)
+            )
+            equation = r"E_1:\ y^2=x^3-x" if n == 1 else r"E_6:\ y^2=x^3-36x"
+            titles.add(eq(equation, x, 3, 1.04, color))
+            for xs in [
+                np.cos(np.linspace(0, PI, 126)) / 2 - 0.5,
+                1 + 1.23 * np.linspace(0, 1, 121) ** 2,
+            ]:
+                for sign in [-1, 1]:
+                    curves.add(
+                        VMobject()
+                        .set_points_as_corners(
+                            [pos(u, sign * np.sqrt(max(0, u**3 - u))) for u in xs]
+                        )
+                        .set_stroke(color, 3.5)
+                    )
+            for t, offset in [(-1, 0.32 * LEFT), (0, 0.22 * RIGHT), (1, 0.22 * LEFT)]:
+                marks.add(Dot(pos(t, 0), radius=0.085, color=A_YELLOW))
+                labels.add(
+                    eq(str(t * n), scale=0.68, color=A_YELLOW)
+                    .next_to(pos(t, 0), DOWN, buff=0.21)
+                    .shift(offset)
+                )
+        self.play(FadeIn(axes), Write(titles), run_time=1.4)
+        self.play(*[ShowCreation(c) for c in curves], run_time=1.6)
+        self.play(*[GrowFromCenter(d) for d in marks], run_time=0.6)
+        self.play(FadeIn(labels, 0.1 * UP), run_time=0.5)
+        self.wait(0.5)
+        question = words("Which curve has infinitely many rational points?", y=-3.12, scale=1.12)
+        self.play(FadeOut(labels), Write(question), run_time=1.4)
+        self.wait(1.6)
+
+
 class AComputerAtBothEnds(Scene):
     """The eight dots in this preview return in FiveByFive and FixedPoints."""
 
@@ -2407,6 +2453,47 @@ class SlidingIntervals(Scene):
         self.wait(1.5)
 
 
+class MovingLines(Scene):
+    """Compare the conditions on a line through P and a line through 2P."""
+
+    def construct(self):
+        left = eq(r"m = \operatorname{rank} E(\mathbb{Q})", -3.48, 3.1, 1.1, A_AQUA)
+        right = eq(r"r = \operatorname{ord}_{s=1} L(E,s)", 3.48, 3.1, 1.1, A_PINK)
+        self.play(Write(left), Write(right), run_time=1.2)
+        self.wait(0.6)
+        row = Line(pt(-6.1, 1.44), pt(6.1, 1.44), color=A_GREY, stroke_width=2)
+        slots = VGroup(
+            *(
+                Dot(pt(2.32 * j, 1.44), radius=0.086, color=A_GREY)
+                for j in [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]
+            )
+        )
+        label1 = eq("Q", -1.16, 0.94, 0.91, A_YELLOW)
+        label2 = eq("Q+P", 1.16, 0.94, 0.91, A_GREEN)
+        slots[2].set_color(A_YELLOW)
+        self.play(ShowCreation(row), FadeIn(slots), Write(label1), run_time=0.8)
+        pointer = ArcBetweenPoints(
+            slots[2].get_center(), slots[3].get_center(), angle=-PI / 2, stroke_width=2.7
+        )
+        moving = Dot(slots[2].get_center(), radius=0.092, color=A_GREEN)
+        self.play(
+            ShowCreation(pointer), MoveAlongPath(moving, pointer), Write(label2), run_time=0.8
+        )
+        self.play(Write(eq("ax+by+c=0", 0, 0.02, 1.12)), run_time=0.8)
+        q = eq("Q=P=(12,36)", -3.52, -1.2, 1.02, A_YELLOW)
+        double = eq(r"Q+P=\left(\frac{25}{4},-\frac{35}{8}\right)", 3.52, -1.2, 0.98, A_GREEN)
+        line1 = eq("12a+36b+c=0", -3.52, -2.5, 1.01, A_YELLOW)
+        line2 = eq("50a-35b+8c=0", 3.52, -2.5, 1.01, A_GREEN)
+        self.play(Write(q), Write(line1), run_time=1)
+        self.play(Write(double), Write(line2), run_time=1)
+        self.play(
+            ShowCreation(Underline(line1, color=A_YELLOW)),
+            ShowCreation(Underline(line2, color=A_GREEN)),
+            run_time=0.6,
+        )
+        self.wait(1.2)
+
+
 class TwoBounds(Scene):
     """Leading-order height estimates, then the reverse direction in §1.3."""
 
@@ -2866,6 +2953,7 @@ class LastTriangle(Scene):
 
 SCENES_IN_ORDER = [
     ThisIsAnEllipticCurve,
+    WhichCurve,
     AComputerAtBothEnds,
     NoDoubleRoots,
     PartOne,
@@ -2898,6 +2986,7 @@ SCENES_IN_ORDER = [
     FixedPoints,
     OneCondition,
     SlidingIntervals,
+    MovingLines,
     TwoBounds,
     TheAverage,
     HiddenPoint,
