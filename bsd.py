@@ -1,12 +1,12 @@
 """The Birch and Swinnerton-Dyer conjecture. Render with ManimGL 1.6.1.
 
 Run from this directory, e.g.:
-    manimgl bsd.py ThisIsAnEllipticCurve -w --hd
+    manimgl bsd.py ThisIsAnEllipticCurve -w --hd --frame_rate 30
     manimgl bsd.py -aw -r 1920x1080 --frame_rate 30
     manimgl bsd.py -asw -r 3840x2160
 
-Scenes are in script order. The plays are animation beats, with short
-handles for the edit. Extend holds to fit the voice track.
+SCENES_IN_ORDER gives the main cut. Render at 30 fps for the timed
+sequences. Extend the remaining holds to fit the voice track.
 """
 
 from manimlib import *
@@ -99,215 +99,737 @@ def real_example(b, loc):
 
 
 class ThisIsAnEllipticCurve(Scene):
-    """A moving sum. The two trails are sampled at the same instants."""
+    """A geometric riddle, an experiment and the coordinates of the fixed point."""
 
     def construct(self):
+        frame = 0
+        extra = 0
+
+        def to(seconds, *animations, **kwargs):
+            """Lock all beats to the 30 fps narration guide."""
+            nonlocal frame
+            end = round(30 * (seconds + extra))
+            assert end > frame
+            length = (end - frame - 1e-6) / 30
+            frame = end
+            if animations:
+                self.play(*animations, run_time=length, **kwargs)
+            else:
+                self.wait(length)
+
         def loc(x, y):
-            return pt(-0.18 + 2.42 * x, 1.05 * y)
+            return pt(-0.48 + 2.45 * x, 1.10 * y)
 
-        axes = VGroup(
-            Line(loc(-2.55, 0), loc(2.68, 0)), Line(loc(0, -3.22), loc(0, 3.22))
-        ).set_stroke("#666D79", 1.4)
+        base = "#666D79"
+        horizontal = Line(loc(-2.35, 0), loc(2.72, 0))
+        vertical = Line(loc(0, -3.03), loc(0, 3.03))
+        axes = VGroup(horizontal, vertical).set_stroke(base, 1.7)
         curve, oval = real_example(1, loc)
-        x0 = 1.72
-        y0 = np.sqrt(x0**3 - 3*x0 + 1)
-        fixed = loc(x0, y0)
-        start = 0.84
-        phase = ValueTracker(start - TAU)
-        def triple(theta):
-            u, v = oval(theta)
-            m = (y0 - v) / (x0 - u)
-            other = m*m - x0 - u
-            w = y0 + m * (other - x0)
-            return loc(u, v), loc(other, w), loc(other, -w)
+        curve.set_stroke(width=4.8)
+        a, b = 9 / 4, 19 / 8
+        assert b**2 == a**3 - 3 * a + 1
+        P = loc(a, b)
 
-        def at(i):
-            return triple(phase.get_value())[i]
+        def positions(t):
+            """Q, the third intersection, and P + Q on the actual cubic."""
+            x, y = oval(t)
+            slope = (b - y) / (a - x)
+            u = slope**2 - a - x
+            v = b + slope * (u - a)
+            return loc(x, y), loc(u, v), loc(u, -v)
 
-        def chord():
-            a, b = min((at(0), at(1)), key=lambda point: point[0]), fixed
-            d = b - a
-            # Either point on the oval can be farther from P as Q moves.
-            span = 0.52 / np.linalg.norm(d)
-            return Line(a - span*d, b + span*d, color=A_YELLOW, stroke_width=3)
+        def ends(hit):
+            d = (P - hit) / np.linalg.norm(P - hit)
+            return P + 0.58 * d, hit - 0.58 * d
 
-        def tracked(i, color, size=0.119):
-            dot = Dot(at(i), radius=size, color=color)
-            dot.add_updater(lambda obj: obj.move_to(at(i)))
-            return dot
+        def ripple(point, color, size=0.43):
+            ring = Circle(radius=0.135).move_to(point)
+            ring.set_stroke(color, 4).set_fill(opacity=0)
 
-        def trace(i, color):
-            dt = np.linspace(0.025, 0.94, 16)
-            tail = VGroup(*(Dot(radius=0.082 * (1 - 0.8 * a), color=color)
-                            .set_opacity(1 - a) for a in dt))
-            def follow(group):
-                for obj, a in zip(group, dt):
-                    obj.move_to(triple(phase.get_value() - a)[i])
-            follow(tail)
-            tail.add_updater(follow)
-            return tail
+            def expand(mob, alpha):
+                mob.set_width(2 * (0.135 + (size - 0.135) * alpha))
+                mob.set_stroke(opacity=1 - alpha)
 
-        p = Dot(fixed, radius=0.122, color=A_YELLOW)
-        q = tracked(0, A_PINK)
-        hit = tracked(1, WHITE, 0.083)
-        s = tracked(2, A_GREEN)
-        trails = VGroup(trace(0, A_PINK), trace(2, A_GREEN))
-        self.add(axes, curve, p, trails, q, s)
-        self.play(phase.animate.set_value(start - 0.72*TAU), run_time=1.8, rate_func=linear)
-        self.play(phase.animate.set_value(start), run_time=5.4, rate_func=lambda a: a + a*a*(1-a))
-        for mob in trails:
-            mob.clear_updaters()
-        self.play(FadeOut(trails), FadeOut(s), run_time=0.5)
-        letters = VGroup(
-            eq("P", color=A_YELLOW).next_to(p, UL, buff=0.18),
-            eq("Q", color=A_PINK).next_to(q, UL, buff=0.15),
+            return UpdateFromAlphaFunc(ring, expand, rate_func=rush_from, remover=True)
+
+        def sweep(A, B, color, width=6):
+            """The bright portion of a straightedge travels from A to B."""
+            line = Line(A, B).set_stroke(color, width)
+
+            def push(mob, alpha):
+                x = max(0.0, 1.4 * alpha - 0.4)
+                y = min(1.0, 1.4 * alpha + 1e-6)
+                mob.set_points_as_corners([interpolate(A, B, x), interpolate(A, B, y)])
+
+            return UpdateFromAlphaFunc(line, push, remover=True, rate_func=smooth)
+
+        start, pose, guess = -2.25, 2.95, 1.735
+        Q, H, S = positions(pose)
+        p = Dot(P, radius=0.125, color=A_YELLOW)
+        q = Dot(positions(-3.6)[0], radius=0.125, color=A_PINK)
+        hit = Dot(H, radius=0.094, color=WHITE)
+        s = Dot(positions(start)[2], radius=0.125, color=A_GREEN)
+        line = Line(*ends(H)).set_stroke(WHITE, 2.9)
+        mirror = Line(H, S).set_stroke(A_GREEN, 2.5, opacity=0.86)
+        pl = eq("P", color=A_YELLOW).next_to(p, UL, buff=0.13)
+        ql = eq("Q", color=A_PINK).next_to(Q, UP, buff=0.32).shift(RIGHT * 0.38)
+        sl = eq("P+Q", color=A_GREEN).next_to(S, UP, buff=0.31)
+
+        # A fixed anchor. The two moving dots leave only a short memory of their motion.
+        self.add(axes, curve.copy().set_stroke(opacity=0.17))
+        to(1.63, *(ShowCreation(c) for c in curve), rate_func=smooth)
+        self.clear()
+        self.add(axes, curve)
+        to(2.22)
+        to(2.78, GrowFromCenter(p), rate_func=rush_from)
+        to(3.44, ripple(P, A_YELLOW))
+        to(4.47)
+        to(4.98, GrowFromCenter(q), rate_func=rush_from)
+        to(5.58, ripple(q.get_center(), A_PINK))
+        to(
+            7.13,
+            UpdateFromAlphaFunc(
+                q, lambda m, k: m.move_to(positions(interpolate(-3.6, start, k))[0])
+            ),
         )
-        self.play(FadeIn(letters, 0.12*UP), run_time=0.55)
-        line = chord()
-        self.play(ShowCreation(line), run_time=1.05)
-        self.bring_to_front(p, q)
-        self.play(GrowFromCenter(hit), Flash(at(1), color=WHITE, flash_radius=0.31), run_time=0.78)
-        self.wait(0.6)
-        back = Line(fixed, at(0), stroke_width=6, color=WHITE)
-        self.play(ShowPassingFlash(back, time_width=0.44), run_time=1.38)
-        self.play(Flash(at(0), color=A_PINK, flash_radius=0.36), run_time=0.72)
-        self.wait(0.47)
-        mirror = DashedLine(at(1), at(2), dash_length=0.076, stroke_width=2.2)
-        self.play(ShowCreation(mirror), TransformFromCopy(hit, s), run_time=1.34)
-        label = eq("P+Q", color=A_GREEN).next_to(s, DL, buff=0.13).shift(0.48*DOWN)
-        self.play(Write(label), run_time=0.67)
-        self.wait(0.65)
-        link = Line(at(1), at(2), stroke_width=2)
-        self.play(FadeOut(label), FadeOut(letters), ReplacementTransform(mirror, link), run_time=0.55)
-        line.add_updater(lambda obj: obj.become(chord()))
-        def reflect(obj):
-            a, b = at(1), at(2)
-            obj.set_points_as_corners([a, b + 1.e-6 * UP])
-        link.add_updater(reflect)
-        self.bring_to_front(p, q, s, hit)
-        self.play(phase.animate.increment_value(TAU), run_time=6.9, rate_func=smooth)
-        for obj in [line, link, q, s, hit]:
-            obj.clear_updaters()
-        self.wait(0.5)
-        formula = eq("y^2=x^3+ax+b", 0.6, -3.26, 1.07)
-        self.play(FadeOut(line), FadeOut(link), FadeOut(hit), FadeOut(s), FadeOut(q),
-                  FadeOut(p), Write(formula), run_time=1.1)
-        self.wait(1.0)
+        to(7.62)
+        to(8.12, GrowFromCenter(s), rate_func=rush_from)
+        to(8.76, ripple(s.get_center(), A_GREEN))
+        to(9.50)
+
+        def path_at(t):
+            # Short acceleration and braking leave a useful interval at constant speed.
+            t = np.clip(t, 0, 1)
+            r = 0.18
+            f = (
+                t * t / (2 * r)
+                if t < r
+                else t - r / 2
+                if t < 1 - r
+                else 1 - r - (1 - t) ** 2 / (2 * r)
+            )
+            return positions(interpolate(start, pose, f / (1 - r)))
+
+        tails = VGroup(VMobject(), VMobject())
+        moving = VGroup(tails, q, s)
+
+        def orbit(g, alpha):
+            qq, _, ss = path_at(alpha)
+            g[1].move_to(qq)
+            g[2].move_to(ss)
+            recent = [path_at(z) for z in np.linspace(alpha - 0.097, alpha, 21)]
+            for tail, i, color in zip(g[0], [0, 2], [A_PINK, A_GREEN]):
+                points = [v[i] for v in recent]
+                tail.set_points_as_corners(points)
+                tail.set_stroke(
+                    color,
+                    width=list(np.linspace(0.15, 15, 41)),
+                    opacity=min(1, np.linalg.norm(points[0] - points[-1]) * 7),
+                )
+
+        to(13.63, UpdateFromAlphaFunc(moving, orbit), rate_func=linear)
+        self.remove(moving)
+        self.add(q, s)
+        to(14.16)
+        to(14.88, FadeOut(s))
+        to(15.49)
+        to(16.13, FadeIn(pl, shift=0.12 * UP), ripple(P, A_YELLOW))
+        to(16.47)
+        to(17.10, FadeIn(ql, shift=0.12 * UP), ripple(Q, A_PINK))
+        to(17.53)
+
+        # First encounter with the third intersection.
+        self.add(line, p, q)
+        to(19.97, ShowCreation(line), rate_func=smooth)
+        to(20.39)
+        to(21.05, GrowFromCenter(hit), ripple(H, WHITE))
+        to(22.47)
+
+        # Try using the intersection itself. Retrace precisely the same straightedge.
+        to(
+            23.6,
+            line.animate.set_stroke(opacity=0.27),
+            hit.animate.set_color(A_GREEN).scale(1.33),
+            ripple(H, A_GREEN, 0.52),
+        )
+        to(25.4)
+        to(
+            26.23,
+            q.animate.set_opacity(0.25),
+            ql.animate.set_opacity(0.25),
+            ripple(P, A_YELLOW),
+        )
+        retrace = Line(H, P).set_stroke(A_YELLOW, 3.3)
+        self.add(retrace, p, hit, q)
+        to(28.3, ShowCreation(retrace))
+        to(28.63)
+        to(29.39, sweep(H, Q, WHITE, 7))
+        to(30.14, q.animate.set_opacity(1), ql.animate.set_opacity(1), ripple(Q, A_PINK, 0.53))
+        to(31.07)
+        to(
+            31.95,
+            FadeOut(retrace),
+            line.animate.set_stroke(opacity=1),
+            hit.animate.set_color(WHITE).scale(1 / 1.33),
+        )
+        to(32.81, horizontal.animate.set_stroke("#c2c8d2", 2.7))
+        to(33.05)
+
+        def reflect(t, end, with_marks=False):
+            _, h, result = positions(t)
+            mirror.set_points_as_corners([h, result])
+            s.move_to(h)
+            self.add(mirror, hit, s, p, q)
+            to(end, ShowCreation(mirror), s.animate.move_to(result), rate_func=smooth)
+            marks = VGroup()
+            if with_marks:
+                for middle in [interpolate(h, result, k) for k in (0.25, 0.75)]:
+                    d = 0.104 * RIGHT + 0.045 * UP
+                    marks.add(Line(middle - d, middle + d).set_stroke(A_GREEN, 3.7))
+            return marks
+
+        marks = reflect(pose, 34.54, True)
+        to(35.22, FadeIn(marks), ripple(S, A_GREEN))
+        to(35.55)
+        to(36.37, FadeIn(sl, shift=0.12 * UP))
+        to(37.73)
+
+        # This is a real prediction interval. The construction now crosses the axis.
+        to(38.47, *(FadeOut(obj) for obj in [s, mirror, marks, pl, ql, sl]))
+        to(38.91, ripple(Q, A_PINK))
+
+        def turn(t0, t1, live):
+            group = VGroup(line, hit, q, p)
+            if live:
+                group.add(mirror, s)
+
+            def drag(g, alpha):
+                qq, hh, ss = positions(interpolate(t0, t1, alpha))
+                g[0].set_points_as_corners(ends(hh))
+                g[1].move_to(hh)
+                g[2].move_to(qq)
+                if live:
+                    g[4].set_points_as_corners([hh, ss + 1e-7 * UP])
+                    g[5].move_to(ss)
+
+            return group, UpdateFromAlphaFunc(group, drag)
+
+        group, drag = turn(pose, guess, False)
+        to(40.72, drag)
+        self.remove(group)
+        self.add(*group)
+        to(42.85)
+        reflect(guess, 43.66)
+        to(44.17, ripple(positions(guess)[2], A_GREEN))
+        # Run the very same experiment again, now using the reflection.
+        # Q stays pink, so the viewer can see that we escaped the cycle.
+        old_q, old_hit, green = positions(guess)
+        snd_x = (green[0] + 0.48) / 2.45
+        snd_y = green[1] / 1.10
+        m = (b - snd_y) / (a - snd_x)
+        u = m * m - a - snd_x
+        v = b + m * (u - a)
+        new_hit = loc(u, v)
+        answer = loc(u, -v)
+        assert abs(u**3 - 3 * u + 1 - v**2) < 1e-10
+        path = Line(*ends(green)).set_stroke(WHITE, 3.0)
+        white = Dot(new_hit, radius=0.093, color=WHITE)
+        link = Line(new_hit, answer).set_stroke(A_LAVENDER, 2.6)
+        new = Dot(new_hit, radius=0.127, color=A_LAVENDER)
+        to(44.9, FadeOut(mirror), FadeOut(line), FadeOut(hit))
+        to(45.62, ripple(P, A_YELLOW), ripple(green, A_GREEN))
+        self.add(path, q, s, p)
+        to(47.25, ShowCreation(path), rate_func=smooth)
+        to(47.91, ripple(old_q, A_PINK))
+        to(48.22)
+        to(48.89, GrowFromCenter(white), ripple(new_hit, WHITE))
+        self.add(link, white, new)
+        to(49.72, ShowCreation(link), new.animate.move_to(answer))
+        to(50.42, ripple(answer, A_LAVENDER))
+        to(50.93)
+
+        # The rest of the sequence keeps the original point and both axes.
+        extra = 5
+        to(
+            46.83,
+            *(FadeOut(obj) for obj in [q, s, white, link, path, new]),
+            horizontal.animate.set_stroke(base, 1.7),
+        )
+        equation = eq("y^2=x^3-3x+1", -2.8, -2.90, scale=1.08)
+        to(48.57, Write(equation))
+        to(48.86)
+        to(49.48, ripple(P, A_YELLOW), curve.animate.set_stroke(opacity=0.48))
+        X, Y = loc(a, 0), loc(0, b)
+        dx, dy = (
+            DashedLine(P, end, dash_length=0.095, positive_space_ratio=0.59).set_stroke(
+                A_YELLOW, 2.45, opacity=0.9
+            )
+            for end in (X, Y)
+        )
+        self.add(dx, p)
+        to(50.38, ShowCreation(dx))
+        to(51.19, ShowCreation(dy))
+
+        def ticks(axis, divisions, count, only_units=False):
+            points = VGroup()
+            for i in range(1, count + 1):
+                major = i % divisions == 0
+                if only_units != major:
+                    continue
+                pos = loc(i / divisions, 0) if axis == 0 else loc(0, i / divisions)
+                normal = [UP, RIGHT][axis]
+                size = (0.11 if major else 0.054) * normal
+                points.add(
+                    Line(pos - size, pos + size).set_stroke(
+                        "#ffffff" if major else "#b1b7c3", 2.8 if major else 1.9
+                    )
+                )
+            return points
+
+        units = VGroup(ticks(0, 4, 10, True), ticks(1, 8, 21, True))
+        unitlabels = VGroup(
+            eq("1", scale=0.63).next_to(loc(1, 0), DOWN, buff=0.24),
+            eq("2", scale=0.63).next_to(loc(2, 0), DOWN, buff=0.24),
+            eq("2", scale=0.63).next_to(loc(0, 2), RIGHT, buff=0.24),
+        )
+        to(51.85, FadeIn(units), FadeIn(unitlabels))
+        to(52.17)
+        xf = eq(r"\frac{9}{4}", scale=0.88, color=A_YELLOW).next_to(X, DOWN, buff=0.22)
+        yf = eq(r"\frac{19}{8}", scale=0.88, color=A_YELLOW).next_to(Y, LEFT, buff=0.23)
+        for axis, div, last, spot, label, time in (
+            (0, 4, 10, X, xf, 52.96),
+            (1, 8, 21, Y, yf, 54.02),
+        ):
+            small = ticks(axis, div, last)
+            to(time, LaggedStartMap(FadeIn, small, lag_ratio=0.13))
+            step = Line(loc(2, 0) if axis == 0 else loc(0, 2), spot)
+            step.set_stroke(A_YELLOW, 4.1)
+            to(
+                time + 0.53,
+                ShowCreation(step),
+                GrowFromCenter(Dot(spot, color=A_YELLOW, radius=0.068)),
+                FadeIn(label),
+                ripple(spot, A_YELLOW, 0.30),
+            )
+        to(56.73)
+        self.add(horizontal, vertical)
+        rest = Group(*[m for m in self.mobjects if m is not horizontal and m is not vertical])
+        to(57.2, FadeOut(rest))
+
+
+def play_until(scene, offset):
+    """Time relative to the first frame of the full opening."""
+    frame = round(30 * offset)
+
+    def to(end_seconds, *animations, **kwargs):
+        nonlocal frame
+        end = round(30 * end_seconds)
+        assert end > frame
+        length = (end - frame - 1e-6) / 30
+        frame = end
+        if animations:
+            scene.play(*animations, run_time=length, **kwargs)
+        else:
+            scene.wait(length)
+
+    return to
+
+
+def hint():
+    tri = triangle(-1.365, -1.82, 3.64, 2.73, A_YELLOW)
+    labs = lengths(tri, ("4", "3", "5"), 0.94)
+    return tri, labs
 
 
 class WhichCurve(Scene):
-    """Separate two exactly coincident real loci, then compare the intercepts."""
+    """What is the same in these two drawings, and what changes?"""
 
     def construct(self):
-        def diagram(x, color):
-            def pos(u, v):
-                return pt(x - 0.82 + 1.54*u, 0.76*v)
-            axes = VGroup(Line(pos(-1.36, 0), pos(2.53, 0)),
-                          Line(pos(0, -2.7), pos(0, 2.7))).set_stroke("#666D79", 1.4)
-            branches = VGroup()
-            for xs in [np.cos(np.linspace(0, PI, 126))/2-0.5,
-                       1+1.23*np.linspace(0, 1, 121)**2]:
-                for sign in [-1, 1]:
-                    branches.add(VMobject().set_points_as_corners(
-                        [pos(u, sign*np.sqrt(max(0, u**3-u))) for u in xs]).set_stroke(color, 3.8))
-            return VGroup(axes, branches)
+        to = play_until(self, 57.2)
+        old = VGroup(
+            Line(pt(-6.2375, 0), pt(6.184, 0)), Line(pt(-0.48, -3.333), pt(-0.48, 3.333))
+        ).set_stroke("#666D79", 1.7)
 
-        pink, blue = diagram(0, A_PINK), diagram(0, A_AQUA)
-        self.add(pink[0])
-        self.play(*[ShowCreation(c) for c in pink[1]], run_time=1.15)
-        self.add(pink, blue)
-        self.play(pink.animate.shift(3.5*LEFT), blue.animate.shift(3.5*RIGHT), run_time=1.52)
-        titles = VGroup(eq(r"y^2=x^3-x", -3.5, 3, 1.16, A_PINK),
-                        eq(r"y^2=x^3-36x", 3.5, 3, 1.16, A_AQUA))
-        self.play(Write(titles), run_time=1.18)
-        self.wait(0.35)
-        dots, numbers, guides = VGroup(), VGroup(), VGroup()
-        for x, n in [(-3.5, 1), (3.5, 6)]:
-            guides.add(Line(pt(x-2.85, 0),pt(x+2.92, 0), stroke_width=4, color=A_YELLOW))
-            for t, delta in [(-1, 0.35*LEFT), (0, 0.22*RIGHT), (1, 0.22*LEFT)]:
-                v = pt(x-0.82 + t*1.54, 0)
-                dots.add(Dot(v, radius=0.092, color=A_YELLOW))
-                numbers.add(eq(str(t*n), scale=0.76, color=A_YELLOW)
-                            .next_to(v, DOWN, buff=0.24).shift(delta))
-        self.play(*[ShowPassingFlash(g, time_width=0.36) for g in guides],
-                  *[GrowFromCenter(dot) for dot in dots], run_time=1.13)
-        self.play(FadeIn(numbers, 0.1*UP), run_time=0.55)
-        self.wait(1.25)
-        # The hint has no caption in the image. Let the viewer compute the area.
-        self.play(FadeOut(numbers), FadeOut(dots), FadeOut(titles),
-                  pink.animate.set_opacity(0.28), blue.animate.set_opacity(0.28), run_time=0.64)
-        shape = triangle(-0.99, -1.26, 2.64, 1.98, A_YELLOW)
-        self.play(ShowCreation(shape), run_time=0.94)
-        self.play(Write(lengths(shape, ("4", "3", "5"), 0.86)), run_time=0.82)
-        self.wait(0.94)
+        def xy(x, y, center=0):
+            return pt(center - 0.82 + 1.56 * x, 0.90 * y)
+
+        def drawing(color):
+            axes = VGroup(
+                Line(xy(-1.40, 0), xy(2.46, 0)), Line(xy(0, -2.47), xy(0, 2.47))
+            ).set_stroke("#707884", 1.8)
+
+            # Normalize each drawing by its own x and y scales.
+            def ov(t):
+                u = -0.5 - 0.5 * np.cos(t)
+                return xy(u, 0.5 * np.sin(t) * np.sqrt(1 - u))
+
+            def tail(t):
+                u = 1 + t * t
+                return xy(u, t * np.sqrt(u * (u + 1)))
+
+            shape = VGroup(
+                *[
+                    VMobject().set_points_as_corners([f(t) for t in ts])
+                    for f, ts in (
+                        (ov, np.linspace(0, TAU, 251)),
+                        (tail, np.linspace(-1.055, 1.055, 211)),
+                    )
+                ]
+            )
+            return VGroup(axes, shape.set_stroke(color, 4.35))
+
+        left, right = drawing(A_PINK), drawing(A_AQUA)
+        self.add(old)
+        to(57.99, Transform(old, left[0]))
+        to(59.03, *(ShowCreation(m) for m in left[1]))
+        self.clear()
+        self.add(left, right)
+        # The diagrams literally sit on top of each other before separating.
+        offsets = [-3.52, 3.52]
+        to(60.64, left.animate.shift(LEFT * 3.52), right.animate.shift(RIGHT * 3.52))
+        to(61.57)
+        titles = VGroup(
+            eq("y^2=x^3-x", -3.52, 3.12, 1.16, A_PINK),
+            eq("y^2=x^3-36x", 3.52, 3.12, 1.16, A_AQUA),
+        )
+        to(62.98, *(Write(title) for title in titles))
+        bars = VGroup()
+        for title, width in zip(titles, [0.84, 1.41]):
+            end = title.get_corner(DR) + 0.17 * DOWN
+            bars.add(Line(end - width * RIGHT, end).set_stroke(A_YELLOW, 3.1))
+        to(63.49)
+        to(64.27, ShowCreation(bars[0]))
+        to(65.34, ShowCreation(bars[1]))
+
+        # The scale change is visible in two different rulers for the same interval.
+        rulers = VGroup()
+        for off, n in zip(offsets, (1, 6)):
+            ticks = VGroup()
+            for i in range(-n, n + 1):
+                length = 0.108 if i % n == 0 else 0.065
+                tick = Line(xy(i / n, 0, off) - length * UP, xy(i / n, 0, off) + length * UP)
+                ticks.add(tick.set_stroke(WHITE, 2.4 if i % n == 0 else 1.6))
+            rulers.add(ticks)
+        to(
+            66.4,
+            LaggedStartMap(FadeIn, rulers[0], lag_ratio=0.15),
+            LaggedStartMap(FadeIn, rulers[1], lag_ratio=0.09),
+        )
+        to(67.4, FadeOut(bars))
+        to(68.12)
+
+        bands = VGroup(*(Line(xy(-1.40, 0, off), xy(2.46, 0, off)) for off in offsets))
+        bands.set_stroke(A_YELLOW, 3.4)
+        to(69.35, *(ShowCreation(band) for band in bands))
+        dots, nums = VGroup(), VGroup()
+        for t, shift in [(-1, 0.40 * LEFT), (0, 0.30 * RIGHT), (1, 0.25 * LEFT)]:
+            pair, labels = VGroup(), VGroup()
+            for off, n in zip(offsets, (1, 6)):
+                v = xy(t, 0, off)
+                pair.add(Dot(v, radius=0.105, color=A_YELLOW))
+                labels.add(
+                    eq(str(t * n), scale=0.80, color=A_YELLOW)
+                    .next_to(v, DOWN, buff=0.26)
+                    .shift(shift)
+                )
+            dots.add(pair)
+            nums.add(labels)
+        to(69.86, bands.animate.set_stroke(width=2, opacity=0.45))
+        for dotpair, numbers, moment in zip(dots, nums, (70.78, 71.83, 72.88)):
+            to(
+                moment,
+                *(GrowFromCenter(dot) for dot in dotpair),
+                FadeIn(numbers, shift=0.13 * UP),
+            )
+        to(73.56, FadeOut(bands), FadeOut(rulers))
+        to(75.32)
+        to(
+            76.53,
+            *(dot.animate.scale(1.42) for pair in dots for dot in pair),
+            rate_func=there_and_back,
+        )
+        to(77.03)
+
+        # The same two screen positions need not have the same arithmetic.
+        # At these positions the left y is sqrt(6)/4, the right y is 9.
+        probes = VGroup(
+            *(Circle(radius=0.126).set_stroke(WHITE, 2.7).set_fill(BLACK, 1) for _ in offsets)
+        )
+
+        def compare(mob, alpha):
+            t = interpolate(0, PI / 2, alpha)
+            u = -0.5 - 0.5 * np.cos(t)
+            for marker, off in zip(mob, offsets):
+                marker.move_to(xy(u, 0.5 * np.sin(t) * np.sqrt(1 - u), off))
+                marker.set_opacity(min(1, 6 * alpha))
+
+        to(79.38, UpdateFromAlphaFunc(probes, compare))
+        stems = VGroup(
+            *(
+                DashedLine(
+                    xy(-0.5, 0, off), marker.get_center(), dash_length=0.065
+                ).set_stroke(WHITE, 1.75)
+                for off, marker in zip(offsets, probes)
+            )
+        )
+        self.add(stems, probes)
+        to(80.21, *(ShowCreation(stem) for stem in stems))
+        questions = VGroup(*(eq("?", scale=0.88).next_to(m, UP, buff=0.17) for m in probes))
+        to(80.91, FadeIn(questions, shift=0.10 * UP))
+        to(83.79)
+        to(
+            84.35,
+            FadeOut(questions),
+            FadeOut(probes),
+            FadeOut(stems),
+            FadeOut(dots),
+            FadeOut(nums),
+            FadeOut(titles),
+        )
+        # Make room for the hint. Stroke-only fades keep the open branches open.
+        to(
+            85.18,
+            left.animate.scale(0.70).shift(LEFT * 0.96).set_stroke(opacity=0.31),
+            right.animate.scale(0.70).shift(RIGHT * 0.96).set_stroke(opacity=0.31),
+        )
+        tri, labels = hint()
+        to(86.24, ShowCreation(tri[0]), FadeIn(tri[1]))
+        for lab, moment in zip((labels[1], labels[0], labels[2]), (86.87, 87.53, 88.19)):
+            to(moment, FadeIn(lab))
+        to(89.19)
+        to(89 + 28 / 30, FadeOut(left), FadeOut(right))
 
 
 class AComputerAtBothEnds(Scene):
-    """The eight dots in this preview return in FiveByFive and FixedPoints."""
+    """Keep an exact record of the solutions on every grid."""
 
     def construct(self):
-        year = words(r"1960s", y=3.12, scale=1.33, color=A_YELLOW)
-        grid, loc = residue_grid(5, pt(-3.62, -0.06), 4.22)
-        dots = finite_points(6, 5, loc, A_AQUA, 0.133)
-        infinity = Dot(pt(-0.86, 2.05), radius=0.112, color=A_YELLOW)
-        extra = eq(r"\mathcal O", -0.86, 2.48, 0.82, A_YELLOW)
-        self.play(Write(year), FadeIn(grid))
-        self.play(LaggedStartMap(GrowFromCenter, dots, lag_ratio=0.19), run_time=1.15)
-        self.play(GrowFromCenter(infinity), Write(extra), run_time=0.57)
-        row = VGroup()
-        for i, p in enumerate([5, 7, 11, 13]):
-            x = 1.25 + 1.46 * i
-            row.add(
-                VGroup(
-                    eq(str(p), x, 0.88, 0.99), eq(str(count(6, p)), x, -0.59, 1.11, A_AQUA)
+        to = play_until(self, 89 + 28 / 30)
+        tri, labs = hint()
+        self.add(tri, labs)
+        other = tri.copy().set_color(A_AQUA)
+        to(90.34, FadeOut(labs))
+        to(91.49, Rotate(other, PI, about_point=ORIGIN))
+        unit = 0.91
+        rectangle = VGroup(
+            *(Line(pt(x * unit, -1.82), pt(x * unit, 1.82)) for x in [-1.5, -0.5, 0.5, 1.5]),
+            *(Line(pt(-1.365, y * unit), pt(1.365, y * unit)) for y in [-2, -1, 0, 1, 2]),
+        ).set_stroke("#b6bfcb", 2.1, opacity=0.80)
+        to(92.31, *(ShowCreation(ln) for ln in rectangle), FadeIn(labs[0]), FadeIn(labs[1]))
+        to(93.17)
+
+        # The corners of the 3 by 4 rectangle yield four columns of five.
+        center = pt(-3.72, -0.12)
+        side = 4.12
+        g, pos = residue_grid(5, center, side)
+        initial = VGroup(
+            *[g[0][2 * i] for i in range(4)], *[g[0][2 * i + 1] for i in range(5)]
+        )
+        to(
+            94.62,
+            Transform(rectangle, initial),
+            FadeOut(tri),
+            FadeOut(other),
+            FadeOut(labs[0]),
+            FadeOut(labs[1]),
+        )
+        self.clear()
+        self.add(initial)
+        to(95.61, ShowCreation(g[0][8]), LaggedStartMap(FadeIn, g[1], lag_ratio=0.033))
+        self.clear()
+        self.add(g)
+        year = words("1960s", y=3.13, scale=1.29, color=A_YELLOW)
+        to(96.75, Write(year))
+        lo, hi = pos(0, 0), pos(4, 0)
+        measure = VGroup(
+            Line(lo + DOWN * 0.29, hi + DOWN * 0.29),
+            *[Line(v + DOWN * 0.19, v + DOWN * 0.39) for v in (lo, hi)],
+        )
+        measure.set_stroke("#b9c3c8", 2)
+        prime = eq("5", center[0], -2.98, 1.12)
+        to(97.15)
+        to(98.19, ShowCreation(measure), FadeIn(prime))
+        to(98.96)
+
+        # The sweep leaves exactly the affine points behind. O lives off the grid.
+        def solutions(p, at):
+            coords = [
+                (x, y)
+                for x in range(p)
+                for y in range(p)
+                if (y * y - x * x * x + 36 * x) % p == 0
+            ]
+            assert len(coords) + 1 == {5: 8, 7: 8, 11: 12, 13: 20}[p]
+            return VGroup(
+                *(Dot(at(x, y), radius=min(0.135, 1.28 / p), color=A_AQUA) for x, y in coords)
+            ), coords
+
+        def scan(p, at, end):
+            selected, coords = solutions(p, at)
+            bar = Line(at(0, 0) + 0.16 * DOWN, at(0, p - 1) + 0.16 * UP).set_stroke(A_AQUA, 2)
+            ghosts = VGroup(bar, selected)
+            pitch = side / (p - 1)
+
+            def reveal(mob, progress):
+                x = interpolate(-0.46, p - 0.54, progress)
+                mob[0].set_x(at(x, 0)[0])
+                mob[0].set_stroke(opacity=min(0.76, 13 * progress, 13 * (1 - progress)))
+                for d, (i, j) in zip(mob[1], coords):
+                    k = np.clip((x - i + 0.13) / 0.55, 0, 1)
+                    d.set_width(2 * min(0.135, 1.28 / p) * (0.02 + 0.98 * k))
+                    d.set_opacity(k)
+
+            to(end, UpdateFromAlphaFunc(ghosts, reveal), rate_func=linear)
+            self.remove(ghosts)
+            self.add(selected)
+            return selected
+
+        affine = scan(5, pos, 102.06)
+        extra = Dot(pt(-0.96, 1.94), radius=0.116, color=A_YELLOW)
+        extra_label = eq(r"\mathcal O", -0.96, 2.36, 0.74, A_YELLOW)
+        to(102.42)
+        to(103.29, GrowFromCenter(extra), FadeIn(extra_label))
+        to(104.18)
+        centers = [0.54, 2.13, 3.72, 5.31]
+        rule = Line(pt(-0.19, 0.69), pt(6.04, 0.69)).set_stroke("#bec7d0", 1.9)
+        to(
+            105.49,
+            Transform(prime, eq("5", centers[0], 1.29, 1.05), path_arc=PI / 2),
+            ShowCreation(rule),
+            FadeOut(measure),
+        )
+
+        def count_into(i, dots, finish, print_at):
+            # Each little bead is the image of exactly one point.
+            source = [*dots, extra]
+            flights = []
+            for j, dot in enumerate(source):
+                u, v = j % 4, j // 4
+                dest = Dot(
+                    pt(centers[i] + (u - 1.5) * 0.267, -0.64 - 0.29 * v),
+                    radius=0.092,
+                    color=dot.get_color(),
                 )
-            )
-        border = Line(pt(0.55, 0.13), pt(6.27, 0.13), stroke_width=2, color=A_GREY)
-        self.play(
-            Write(row[0][0]),
-            ShowCreation(border),
-            TransformFromCopy(VGroup(dots, infinity), row[0][1]),
-        )
-        self.play(LaggedStartMap(FadeIn, row[1:], lag_ratio=0.45), run_time=1.25)
-        self.wait(0.48)
-        title = words("Birch and Swinnerton-Dyer conjecture", y=-3.04, scale=1.2)
-        self.play(Write(title), run_time=1.46)
-        self.wait(0.72)
-        rest = Group(*[m for m in self.mobjects if m is not year and m is not title])
-        self.play(
-            FadeOut(rest),
-            title.animate.shift(4.22 * UP),
-            Transform(year, words("2000", y=3.12, scale=1.33, color=A_YELLOW)),
-        )
-        prize = eq(r"\$1{,}000{,}000", y=-0.22, scale=2.24, color=A_GREEN)
-        clay = words("Clay Mathematics Institute", y=-1.79, scale=1.03)
-        self.play(Write(prize), Write(clay), run_time=1.25)
-        self.wait(1)
-        # Match the paper's actual title. Reveal the byline last.
-        heading = VGroup(
-            words("On the Birch and Swinnerton-Dyer Conjecture", scale=1.08),
-            words(r"for elliptic curves over $\mathbb Q$", scale=1.08),
-        )
-        heading.arrange(DOWN, buff=0.21).move_to(pt(0, 1.19))
-        self.play(
-            FadeOut(title),
-            FadeIn(heading),
-            FadeOut(prize),
+                flights.append(TransformFromCopy(dot, dest, path_arc=-PI / 6))
+            to(finish, LaggedStart(*flights, lag_ratio=0.55 / len(source)))
+            total = eq(str(len(source)), centers[i], 0.13, 1.12, A_AQUA)
+            to(print_at, FadeIn(total, shift=0.1 * UP))
+
+        count_into(0, affine, 106.91, 107.44)
+        for i, p, change, scanned, stacked, printed in [
+            (1, 7, 108.15, 109.34, 110.37, 110.86),
+            (2, 11, 112.04, 112.88, 113.69, 114.03),
+            (3, 13, 114.64, 115.46, 116.36, 116.76),
+        ]:
+            new, pos = residue_grid(p, center, side)
+            heading = eq(str(p), centers[i], 1.29, 1.05)
+            to(change, FadeOut(affine), FadeOut(g), FadeIn(new), FadeIn(heading))
+            g = new
+            affine = scan(p, pos, scanned)
+            count_into(i, affine, stacked, printed)
+            if i == 1:
+                to(111.42)
+        to(118.20)
+
+        self.reveal_statement()
+
+    def reveal_statement(self):
+        """Hold the counts in place until the historical question takes over."""
+        to = play_until(self, 118.20)
+        previous = Group(*self.mobjects)
+        heading = words("Birch and Swinnerton-Dyer conjecture", y=1.22, scale=1.24)
+        year = words("2000", y=3.13, scale=1.29, color=A_YELLOW)
+        clay = words("Clay Mathematics Institute", y=-1.88, scale=1.02)
+        prize = eq(r"\$1{,}000{,}000", y=-0.36, scale=2.05, color=A_GREEN)
+        to(119.27, FadeOut(previous), FadeIn(year))
+        to(120.91, Write(clay))
+        to(122.33, Write(prize))
+        to(124.58, Write(heading))
+        to(125.38)
+
+        # The conjecture's name moves onto the paper. Give the byline its own beat.
+        first = words("On the Birch and Swinnerton-Dyer Conjecture", y=1.70, scale=1.07)
+        second = words(r"for elliptic curves over $\mathbb Q$", y=1.04, scale=1.07)
+        stamp = words("19 December 2026", y=3.13, scale=1.03, color=A_YELLOW)
+        to(
+            126.83,
             FadeOut(clay),
-            Transform(year, words("19 December 2026", y=3.12, scale=1.23, color=A_YELLOW)),
+            FadeOut(prize),
+            Transform(year, stamp),
+            ReplacementTransform(heading, first),
         )
-        self.wait(0.72)
-        line = eq(
-            r"\operatorname{rank} E(\mathbb Q)=\operatorname{ord}_{s=1} L(E,s)",
-            y=-2.12,
-            scale=1.17,
+        to(127.84, FadeIn(second))
+        # The final page number is the only detail we need from the stack.
+        pages = VGroup(
+            *(
+                Rectangle(width=3.5, height=1.28, stroke_width=1.6)
+                .set_stroke(A_GREY, opacity=0.54)
+                .set_fill(BLACK, 1)
+                .move_to(pt(-0.32 + 0.054 * j, -2.6 + 0.048 * j))
+                for j in range(13)
+            )
         )
-        self.play(Write(line))
-        self.wait(0.5)
-        author = words("OpenAI", y=-0.42, scale=1.4, color=A_AQUA)
-        self.play(Write(author))
-        self.play(ShowCreation(Underline(author, color=A_AQUA)))
-        self.wait(2.15)
+        page = eq("896", 0.328, -2.024, 0.9)
+        to(129.54, LaggedStartMap(FadeIn, pages, lag_ratio=0.18))
+        to(130.14, FadeIn(page))
+        to(130.59)
+        author = words("OpenAI", y=-0.25, scale=1.33, color=A_AQUA)
+        to(132.54, Write(author))
+        to(133.12)
+        to(134.14, ShowPassingFlash(Underline(author, color=A_AQUA), time_width=0.6))
+        to(135.32)
+
+        left = words("1960s", -3.34, 2.50, 1.07, A_YELLOW)
+        right = words("2026", 3.34, 2.50, 1.07, A_YELLOW)
+        to(
+            137.48,
+            *(FadeOut(o) for o in (pages, page, first, second)),
+            author.animate.scale(0.86).move_to(pt(3.34, 1.18)),
+            ReplacementTransform(year, right),
+        )
+        small, loc = residue_grid(5, pt(-3.34, 0.10), 2.54)
+        hits = finite_points(6, 5, loc, A_AQUA, 0.097)
+        top = Dot(pt(-1.66, 1.37), radius=0.093, color=A_YELLOW)
+        to(138.77, FadeIn(left), FadeIn(small))
+        to(140.33, LaggedStartMap(GrowFromCenter, hits, lag_ratio=0.14), GrowFromCenter(top))
+        total = eq("8", -3.34, -2.12, 1.15, A_AQUA)
+        to(141.61, TransformFromCopy(VGroup(hits, top), total))
+        to(142.33)
+        # The same numerical experiment on the left and the statement on the right.
+        lhs = eq(r"\operatorname{rank} E(\mathbb Q)", color=A_YELLOW)
+        equals = eq("=")
+        rhs = eq(r"\operatorname{ord}_{s=1} L(E,s)", color=A_AQUA)
+        identity = VGroup(lhs, equals, rhs).arrange(RIGHT, buff=0.25).scale(0.82)
+        identity.move_to(pt(3.34, -0.41))
+        to(144.91, Write(identity))
+        to(146.22)
+        to(
+            148.11,
+            *(FadeOut(o) for o in (left, right, small, hits, top, total, author)),
+            identity.animate.scale(1.70).move_to(pt(0, 1.00)),
+        )
+        to(149.1)
+        title = words("Birch and Swinnerton-Dyer conjecture", y=3.05, scale=1.09)
+        to(151.53, Write(title))
+        to(152.66)
+        to(154.03, rhs.animate.set_opacity(0.33))
+        to(155.7)
+        to(156.87, rhs.animate.set_opacity(1), lhs.animate.set_opacity(0.33))
+        to(158.44)
+        to(159.49, lhs.animate.set_opacity(1))
+        x1, x2 = lhs.get_x(), rhs.get_x()
+        pair = eq(r"\left(\frac94,\frac{19}8\right)", x1, -1.75, 1.29, A_YELLOW)
+        primes = VGroup(
+            *(eq(n, scale=1.07, color=A_AQUA) for n in ["5,", "7,", "11,", "13,", r"\ldots"])
+        )
+        primes.arrange(RIGHT, buff=0.19).move_to(pt(x2, -1.75))
+        leftline = Line(pt(x1, 0.10), pt(x1, -0.74)).set_stroke(A_YELLOW, 2.0)
+        rightline = Line(pt(x2, 0.10), pt(x2, -0.74)).set_stroke(A_AQUA, 2.0)
+        to(160.61, ShowCreation(leftline))
+        to(162.18, FadeIn(pair, shift=0.23 * DOWN))
+        to(163.21, ShowCreation(rightline))
+        to(165.15, LaggedStartMap(FadeIn, primes, lag_ratio=0.24))
+        to(166 + 10 / 30)
 
 
 class NoDoubleRoots(Scene):
@@ -604,13 +1126,42 @@ class MakeTheHeight(Scene):
         a = eq("a", scale=1.06, color=A_AQUA).next_to(o + 0.69 * RIGHT, DOWN)
         b = eq("b", scale=1.06, color=A_YELLOW).next_to(o + pt(1.38, 0.92), RIGHT)
         c = eq("c", scale=1.06).next_to(o + pt(0.69, 0.92), UL, buff=0.10)
-        self.add(original)
+
+        # Let the coefficients of the two curves tell us which length to build.
+        def formula(coefficient, y, color):
+            terms = VGroup(
+                eq("y^2=x^3-", scale=1.19), eq(coefficient, scale=1.19), eq("x", scale=1.19)
+            )
+            terms.set_color(color)
+            return terms.arrange(RIGHT, buff=0.11).move_to(pt(0, y))
+
+        one = eq("y^2=x^3-x", 0, 1.05, 1.19, A_PINK)
+        six = eq("y^2=x^3-36x", 0, -1.05, 1.19, A_AQUA)
+        first, second = formula("1^2", 1.05, A_PINK), formula("6^2", -1.05, A_AQUA)
+        self.play(Write(one), run_time=1.1)
+        self.play(Write(six), run_time=1)
+        self.play(
+            ReplacementTransform(one, first), ReplacementTransform(six, second), run_time=0.9
+        )
+        for expr in (first, second):
+            expr[1].shift(0.06 * UP)
+        self.play(*(Indicate(expr[1], color=A_YELLOW) for expr in (first, second)), run_time=1)
+        common = formula("n^2", 2.30, WHITE)
+        common[1].set_color(A_YELLOW)
+        self.play(ReplacementTransform(first, common), FadeOut(second), run_time=1)
+        self.play(
+            common.animate.scale(0.92).move_to(pt(3.65, 2.32)), FadeIn(original), run_time=1
+        )
+
         self.play(Write(VGroup(a, b, c)))
         area = eq(r"n=\frac{ab}{2}", 3.65, 2.32, 1.3)
-        self.play(Write(area))
+        self.play(ReplacementTransform(common, area), run_time=1)
+        self.play(Indicate(b, color=A_YELLOW, scale_factor=1.5), run_time=1)
+        unknown = eq(r"b\,\cdot\,?=n", 3.65, 0.66, 1.12, A_YELLOW)
+        self.play(FadeIn(unknown), run_time=0.7)
         self.wait(1)
         factor = eq(r"\times\,\frac{a}2", -3.65, 1.47, 1.22, A_YELLOW)
-        self.play(Write(factor))
+        self.play(Write(factor), FadeOut(unknown), run_time=1)
         self.play(
             FadeOut(c),
             TransformFromCopy(original, tri),
@@ -806,7 +1357,9 @@ class Tangent(Scene):
         coord = eq(r"P=(12,36)", 2.75, 3.03, 1, A_YELLOW)
         self.play(GrowFromCenter(P), Write(coord))
         self.wait()
-        u = ValueTracker(9.0)
+        # Q actually has rational coordinates, even in the opening secant.
+        q0 = 19602 / 2209
+        u = ValueTracker(q0)
 
         def height(x):
             return np.sqrt(x**3 - 36 * x)
@@ -831,7 +1384,7 @@ class Tangent(Scene):
             return loc(x, 36 + m * (x - 12))
 
         secant = join()
-        moving = Dot(loc(9, height(9)), color=A_PINK, radius=0.106)
+        moving = Dot(loc(q0, height(q0)), color=A_PINK, radius=0.106)
         hit = Dot(third(), color=A_GREEN, radius=0.108)
         self.play(FadeIn(moving), ShowCreation(secant))
         self.add(P, moving)
@@ -844,7 +1397,7 @@ class Tangent(Scene):
 
         baseline = Line(marker(5), marker(12.8), color=A_GREY, stroke_width=2)
         pinned = Dot(marker(12), color=A_YELLOW, radius=0.092)
-        moving_x = Dot(marker(9), color=A_PINK, radius=0.095)
+        moving_x = Dot(marker(q0), color=A_PINK, radius=0.095)
 
         def reading():
             return marker(slope() ** 2 - 12 - u.get_value())
@@ -852,15 +1405,64 @@ class Tangent(Scene):
         last_x = Dot(reading(), color=A_GREEN, radius=0.097)
         num = eq("12", *marker(12)[:2], 0.77, A_YELLOW).shift(0.38 * DOWN)
         caption = eq(r"x", *marker(5)[:2], 0.82).shift(0.29 * LEFT)
+        # Track the three roots by color. No value of x needs to be guessed.
+        line_eq = eq("y=mx+b", -4.37, 1.88, 0.96)
+        subst = eq("(mx+b)^2=x^3-36x", -4.38, 1.88, 0.89)
+        polynomial = eq(r"x^3-m^2x^2+\cdots=0", -4.38, 1.88, 0.90)
+        self.play(Write(line_eq), run_time=0.8)
+        self.play(ReplacementTransform(line_eq, subst), run_time=1)
+        self.play(ReplacementTransform(subst, polynomial), run_time=0.93)
         self.play(
             ShowCreation(baseline),
-            Write(num),
             Write(caption),
             TransformFromCopy(P, pinned),
             TransformFromCopy(moving, moving_x),
             TransformFromCopy(hit, last_x),
-            run_time=1.6,
+            run_time=1.2,
         )
+        labels = VGroup(
+            *(
+                eq(f"x_{i}", scale=0.82, color=c).next_to(d, DOWN, buff=0.21)
+                for i, c, d in [
+                    (1, A_YELLOW, pinned),
+                    (2, A_PINK, moving_x),
+                    (3, A_GREEN, last_x),
+                ]
+            )
+        )
+        self.play(FadeIn(labels[0]), FadeIn(labels[1]), run_time=0.6)
+        self.play(FadeIn(labels[2]), run_time=0.5)
+        addends = VGroup(*(lab.copy() for lab in labels))
+        total = VGroup(
+            addends[0],
+            eq("+", scale=0.78),
+            addends[1],
+            eq("+", scale=0.78),
+            addends[2],
+            eq("=m^2", scale=0.85),
+        )
+        total.arrange(RIGHT, buff=0.10).move_to(pt(-4.38, -3.21))
+        self.play(
+            *(TransformFromCopy(lab, dst) for lab, dst in zip(labels, addends)),
+            FadeIn(total[1]),
+            FadeIn(total[3]),
+            FadeIn(total[5]),
+            run_time=1.3,
+        )
+        solved = VGroup(
+            eq("x_3", scale=0.83, color=A_GREEN),
+            eq("=m^2-", scale=0.83),
+            eq("x_1", scale=0.83, color=A_YELLOW),
+            eq("-", scale=0.8),
+            eq("x_2", scale=0.83, color=A_PINK),
+        )
+        solved.arrange(RIGHT, buff=0.1).move_to(pt(-4.38, -3.21))
+        self.play(ReplacementTransform(total, solved), run_time=1)
+        back = eq(r"y_3=m x_3+b", -4.38, 1.88, 0.94, A_GREEN)
+        self.play(ReplacementTransform(polynomial, back), run_time=0.8)
+        self.play(FadeOut(back), FadeOut(solved), FadeOut(labels), FadeIn(num), run_time=0.9)
+        self.play(Indicate(P, color=A_YELLOW), run_time=0.8)
+        self.play(Indicate(moving, color=A_PINK), run_time=0.8)
         moving_x.add_updater(lambda d: d.move_to(marker(u.get_value())))
         last_x.add_updater(lambda d: d.move_to(reading()))
         secant.add_updater(lambda l: l.become(join()))
@@ -1046,177 +1648,578 @@ class BackToSix(Scene):
 
 
 class Directions(Scene):
-    """A generator makes a row. A second, independent generator copies the row."""
+    """Keep each point's identity while exchanging Euclidean distance for addition."""
 
     def construct(self):
+        frame = 21416
+
+        def at(t, *anims, **kw):
+            nonlocal frame
+            end = round(30 * t)
+            assert end > frame
+            span = (end - frame - 1e-6) / 30
+            frame = end
+            if anims:
+                self.play(*anims, run_time=span, **kw)
+            else:
+                self.wait(span)
+
+        # An actual piece of E_6, zoomed out enough to see P+2P. All three
+        # points are on the unbounded component. Its leftmost point is (6,0).
+        def loc(x, y):
+            return pt((x - 18.6) * 0.362, 1.52 + 0.0107 * y)
+
+        def below(i):
+            return pt(1.10 * (i - 1), -1.97)
+
         def where(i, j=0):
-            return pt((i - 1) * 1.08, (j - 0.5) * 1.08)
+            return pt(1.10 * (i - 1), 1.10 * (j - 1))
 
-        def ring(i, j):
-            return Circle(radius=0.175, stroke_width=3, color=A_YELLOW).move_to(where(i, j))
+        def ring(v, hue=A_YELLOW, size=0.18):
+            return Circle(radius=size, color=hue, stroke_width=3.2).move_to(v)
 
-        dots = {i: Dot(where(i), radius=0.075, color=A_AQUA) for i in range(-4, 7)}
-        dots[0].set_color(WHITE)
-        whole = VGroup(*dots.values())
-        axis = Line(where(-4.57), where(6.57), stroke_width=1.8, color=A_GREY)
-        origin = eq(r"\mathcal O", scale=0.82).next_to(dots[0], DOWN)
-        plus_p = eq("+P", scale=0.95, color=A_AQUA)
-        marker = ring(0, 0)
-        self.play(ShowCreation(axis), FadeIn(dots[0]), Write(origin))
-        self.play(GrowFromCenter(marker), run_time=0.5)
-        names = VGroup()
-        for i, name in enumerate(["P", "2P", "3P"], 1):
-            tag = eq(name, scale=0.85, color=A_AQUA).next_to(dots[i], DOWN)
-            hop = ArcBetweenPoints(where(i - 1), where(i), angle=-PI / 2, color=A_AQUA)
-            plus_p.next_to(hop, UP, buff=0.13)
-            self.play(
-                ShowCreation(hop), FadeIn(plus_p), MoveAlongPath(marker, hop), run_time=0.8
+        def dot(v, hue, r=0.09):
+            return Dot(v, radius=r, color=hue)
+
+        axis = Line(loc(3.4, 0), loc(34.7, 0)).set_stroke("#56616a", 1.9)
+        left, right = 6.25, 12.0
+        slope = (36 + 35 / 8) / (right - left)
+        u = slope * slope - left - right
+        v = 36 + slope * (u - right)
+        points = [loc(12, 36), loc(left, -35 / 8), loc(u, -v)]
+        hues = [A_YELLOW, A_GREEN, A_ORANGE]
+        branch = (
+            VMobject()
+            .set_points_as_corners(
+                [
+                    loc(6 + t * t, t * np.sqrt((6 + t * t) * (12 + t * t)))
+                    for t in np.linspace(-5.17, 5.17, 281)
+                ]
             )
-            self.play(
-                FadeOut(hop), FadeOut(plus_p), FadeIn(tag), FadeIn(dots[i]), run_time=0.43
+            .set_stroke(A_AQUA, 4.3)
+        )
+        d = [dot(pos, c, 0.111) for pos, c in zip(points, hues)]
+        labels = [
+            eq(name, scale=0.9, color=c).next_to(vv, way, buff=0.23)
+            for name, c, vv, way in zip(["P", "2P", "3P"], hues, points, [UL, LEFT, DR])
+        ]
+        labels[1].shift(0.20 * DOWN)
+        self.add(axis, branch, *d[:2], *labels[:2])
+        rowline = Line(below(-4.65), below(6.65)).set_stroke("#697780", 2)
+        row = {i: dot(below(i), WHITE if i == 0 else A_AQUA) for i in range(-4, 7)}
+        tags = {
+            i: eq(tex, scale=0.80, color=WHITE if i == 0 else A_AQUA).next_to(
+                row[i], DOWN, buff=0.22
             )
-            names.add(tag)
-        negative = eq("-P", scale=0.85, color=A_AQUA).next_to(dots[-1], DOWN)
-        names.add(negative)
-        self.play(
-            FadeIn(negative),
-            FadeOut(marker),
-            LaggedStartMap(
-                GrowFromCenter,
-                VGroup(*(dots[i] for i in [-1, 4, -2, 5, -3, 6, -4])),
-                lag_ratio=0.13,
-            ),
-            run_time=1.5,
-        )
-        one = eq("kP", y=2.93, scale=1.37, color=A_AQUA)
-        self.play(Write(one))
-        self.wait(0.65)
+            for i, tex in zip(range(-2, 4), ["-2P", "-P", r"\mathcal O", "P", "2P", "3P"])
+        }
+        at(714.5)
+        at(716.35, ShowCreation(rowline))
+        at(717.56, GrowFromCenter(row[0]), FadeIn(tags[0]))
+        tracker = ring(below(0))
+        at(718.33, ShowCreation(tracker))
+        arcs = VGroup()
 
-        # On a curve with independent P,Q, no translated row meets an earlier one.
-        q = eq("Q", scale=0.9, color=A_PINK).move_to(where(0, 1) + 0.34 * LEFT + 0.34 * UP)
-        step = Arrow(where(0), where(0, 1), buff=0.11, color=A_PINK, stroke_width=4)
-        self.play(FadeOut(names), FadeOut(axis), FadeOut(origin), GrowArrow(step), Write(q))
-        rows = {j: whole.copy().shift(j * 1.08 * UP).set_color(A_PINK) for j in [1, 2, -1]}
-        self.play(TransformFromCopy(whole, rows[1]), run_time=1.28)
-        self.play(
-            TransformFromCopy(rows[1], rows[2]),
-            TransformFromCopy(whole, rows[-1]),
-            FadeOut(q),
-            FadeOut(step),
-            run_time=1.28,
-        )
-        expression = VGroup(eq(r"kP", color=A_AQUA), eq("+"), eq(r"\ell Q", color=A_PINK))
-        expression.arrange(RIGHT, buff=0.14).scale(1.3).move_to(one)
-        self.play(
-            ReplacementTransform(one, expression),
-            whole.animate.set_color("#61737b"),
-            *[row.animate.set_color("#61737b") for row in rows.values()],
-        )
-        self.play(FadeIn(origin), FadeIn(dots[0].set_color(WHITE)), run_time=0.5)
+        def step(i, j, t):
+            hop = ArcBetweenPoints(
+                below(i),
+                below(j),
+                angle=-np.sign(j - i) * PI / 2,
+                color=A_AQUA,
+                stroke_width=3,
+            )
+            tag = eq("+P" if j > i else "-P", scale=0.72, color=A_AQUA).next_to(
+                hop, UP, buff=0.12
+            )
+            arcs.add(hop, tag)
+            at(t - 0.31, ShowCreation(hop), MoveAlongPath(tracker, hop), FadeIn(tag))
+            at(t, GrowFromCenter(row[j]), FadeIn(tags[j]))
 
-        def walk(moves):
-            i, j = 0, 0
-            cursor = Dot(where(i, j), radius=0.107, color=A_YELLOW)
-            self.add(cursor)
-            for u, v in moves:
-                start, finish = where(i, j), where(i + u, j + v)
-                arrow = Arrow(
-                    start, finish, buff=0.11, stroke_width=4.2, color=A_AQUA if u else A_PINK
+        step(0, 1, 719.69)
+        step(1, 2, 720.74)
+        step(2, 3, 721.76)
+        at(722.44, FadeOut(tracker), FadeOut(arcs))
+        tracker = ring(below(0))
+        arcs = VGroup()
+        at(722.8, FadeIn(tracker))
+        step(0, -1, 723.82)
+        step(-1, -2, 724.90)
+        # The chord actually passes through 2P, P and the reflection of 3P.
+        h = loc(u, v)
+        straight = Line(points[1], h).set_stroke(WHITE, 2.4)
+        hit = dot(h, WHITE, 0.084)
+        self.add(straight, *d[:2])
+        at(725.55, FadeOut(tracker), FadeOut(arcs))
+        at(726.69, ShowCreation(straight))
+        at(727.03, GrowFromCenter(hit))
+        beam = DashedLine(h, points[2], dash_length=0.098).set_stroke(A_ORANGE, 2.45)
+        at(728.17, ShowCreation(beam), TransformFromCopy(hit, d[2]))
+        at(728.8, FadeIn(labels[2]))
+        at(
+            729.61,
+            FadeOut(hit),
+            FadeOut(beam),
+            FadeOut(straight),
+            branch.animate.set_stroke(opacity=0.42),
+            d[0].animate.set_opacity(0.43),
+            labels[0].animate.set_opacity(0.43),
+        )
+        # Watch this long gap shrink to exactly one hop on the new scale.
+        gap = Line(points[1], points[2]).set_stroke(A_YELLOW, 2.25, opacity=0.70)
+        twins = VGroup(ring(points[1], A_GREEN), ring(points[2], A_ORANGE))
+        at(730.07, ShowCreation(gap), FadeIn(twins))
+        short = Line(below(2), below(3)).set_stroke(A_YELLOW, 3.4)
+        at(
+            731.62,
+            Transform(gap, short),
+            twins[0].animate.move_to(below(2)),
+            twins[1].animate.move_to(below(3)),
+        )
+        hop = ArcBetweenPoints(below(2), below(3), angle=-PI / 2, color=A_AQUA)
+        plus = eq("+P", scale=0.76, color=A_AQUA).next_to(hop, UP, buff=0.14)
+        at(732.35, ShowCreation(hop), FadeIn(plus))
+        at(733.16)
+
+        # The next row is hypothetical. Leave the specific curve behind.
+        top = Group(axis, branch, *d, *labels, twins, gap, hop, plus)
+        at(734.09, FadeOut(top), *(FadeOut(tag) for i, tag in tags.items() if i not in (0, 1)))
+        core = VGroup(*(row[i] for i in range(-2, 4)), rowline, tags[0], tags[1])
+        at(734.97, core.animate.shift(0.87 * UP))
+        self.remove(core)
+        self.add(*core)
+        more = VGroup(*(row[i].move_to(where(i)) for i in [4, -3, 5, -4, 6]))
+        at(736.34, LaggedStartMap(GrowFromCenter, more, lag_ratio=0.17))
+        whole = VGroup(*(row[i] for i in range(-4, 7)))
+        self.add(whole)
+        off = 1.34 * RIGHT + 1.035 * UP
+        qd = VGroup(*(dot(where(0) + n * off, A_PINK) for n in (1, 2, 3)))
+        qn = VGroup(
+            *(
+                eq(tex, color=A_PINK, scale=0.85).next_to(s, UL, buff=0.17)
+                for s, tex in zip(qd, ("Q", "2Q", "3Q"))
+            )
+        )
+        slant = VGroup(
+            *(
+                Arrow(
+                    where(0) + i * off,
+                    where(0) + (i + 1) * off,
+                    buff=0.155,
+                    color=A_PINK,
+                    stroke_width=3.5,
                 )
-                self.play(GrowArrow(arrow), cursor.animate.move_to(finish), run_time=0.49)
-                i, j = i + u, j + v
-            self.remove(cursor)
-
-        p_steps = [(1, 0)] * 3
-        q_steps = [(0, 1)] * 2
-        walk(p_steps + q_steps)
-        goal = Dot(where(3, 2), radius=0.105, color=A_YELLOW)
-        left = VGroup(eq("3P", color=A_AQUA), eq("+"), eq("2Q", color=A_PINK))
-        left.arrange(RIGHT, buff=0.13).scale(1.1).move_to(pt(-1.87, -2.95))
-        self.play(Write(left), GrowFromCenter(goal), run_time=0.84)
-        self.wait(0.45)
-        walk(q_steps + p_steps)
-        right = VGroup(eq("2Q", color=A_PINK), eq("+"), eq("3P", color=A_AQUA))
-        right.arrange(RIGHT, buff=0.13).scale(1.1).move_to(pt(1.87, -2.95))
-        self.play(
-            ShowCreation(ring(3, 2)), Write(right), Write(eq("=", y=-2.95, color=A_YELLOW))
+                for i in range(3)
+            )
         )
-        self.wait(2)
+        at(737.58)
+        at(738.62, GrowFromCenter(qd[0]), FadeIn(qn[0]))
+        at(739.93, GrowArrow(slant[0]))
+        for i, t in ((1, 741.04), (2, 742.09)):
+            at(t - 0.26, GrowArrow(slant[i]))
+            at(t, GrowFromCenter(qd[i]), FadeIn(qn[i]))
+        at(742.85)
+        at(743.7, rowline.animate.set_stroke(A_AQUA, width=3.8), rate_func=smooth)
+        sweep = Line(where(-4.65), where(6.65), color=WHITE, stroke_width=5)
+        at(745.5, ShowPassingFlash(sweep, time_width=0.24))
+        at(746.25, rowline.animate.set_stroke("#697780", width=2))
+        at(747.51)
+        # Straighten the Q steps without moving P, then lift copies of the P row.
+        at(748.51, FadeOut(tags[1]), FadeOut(rowline))
+        align = VGroup(
+            *(
+                Arrow(where(0, i), where(0, i + 1), buff=0.15, color=A_PINK, stroke_width=3.5)
+                for i in range(3)
+            )
+        )
+        at(
+            750.91,
+            Transform(slant, align),
+            *(d0.animate.move_to(where(0, i + 1)) for i, d0 in enumerate(qd)),
+            *(
+                name.animate.next_to(where(0, i + 1), LEFT, buff=0.29)
+                for i, name in enumerate(qn)
+            ),
+        )
+        at(751.91, FadeOut(qn), FadeOut(tags[0]), FadeOut(slant))
+        rows = {}
+        for j, t in zip((1, 2, 3), (753.26, 754.46, 755.65)):
+            rows[j] = whole.copy().shift(1.1 * j * UP).set_color(A_PINK)
+            source = whole if j == 1 else rows[j - 1]
+            at(t, TransformFromCopy(source, rows[j]))
+        self.remove(qd)
+        lattice = VGroup(whole, *rows.values())
+        at(756.59, lattice.animate.set_color("#596978"))
+        marker = ring(where(3, 2), size=0.22)
+        origin = dot(where(0), WHITE, 0.104)
+        tag = eq(r"\mathcal O", scale=0.8).next_to(origin, DL, buff=0.15)
+        at(757.29, ShowCreation(marker), FadeIn(origin), FadeIn(tag))
+        at(758.71)
+
+        # Same endpoints, two routes. Keep the destination visible for the guess.
+        def edge(i, j, is_p):
+            return Arrow(
+                where(i, j),
+                where(i + int(is_p), j + int(not is_p)),
+                buff=0.125,
+                stroke_width=4.8,
+                color=A_AQUA if is_p else A_PINK,
+            )
+
+        def walk(steps, ends):
+            i = j = 0
+            head = dot(where(0), A_YELLOW, 0.103)
+            trail = VGroup()
+            self.add(head)
+            for moving_right, t in zip(steps, ends):
+                arrow = edge(i, j, moving_right)
+                trail.add(arrow)
+                i += int(moving_right)
+                j += int(not moving_right)
+                self.add(arrow, head)
+                at(t, GrowArrow(arrow), head.animate.move_to(where(i, j)))
+            self.remove(head)
+            return trail
+
+        def sum_tag(reverse):
+            a, b = eq("3P", color=A_AQUA), eq("2Q", color=A_PINK)
+            parts = [a, eq("+"), b]
+            return (
+                VGroup(*(parts[::-1] if reverse else parts))
+                .arrange(RIGHT, buff=0.14)
+                .scale(1.11)
+                .move_to(pt(1.81 if reverse else -1.81, -2.93))
+            )
+
+        first = walk([1, 1, 1, 0, 0], (759.27, 759.83, 760.37, 760.94, 761.50))
+        goal = dot(where(3, 2), A_YELLOW, 0.112)
+        lhs, rhs = sum_tag(False), sum_tag(True)
+        at(762.23, FadeIn(lhs), GrowFromCenter(goal))
+        at(762.79, first.animate.set_stroke(opacity=0.54).set_fill(opacity=0.54))
+        second = walk([0, 0, 1, 1, 1], (763.35, 763.95, 764.52, 765.11, 765.69))
+        at(766.44, FadeIn(rhs), marker.animate.scale(1.28), rate_func=smooth)
+        equal = eq("=", 0, -2.93, 1.03, A_YELLOW)
+        at(767.47, Write(equal), marker.animate.scale(1 / 1.28))
+        at(768.42)
+        # The arrows are identical pieces. Translate the first path onto the second.
+        at(
+            769.03,
+            second.animate.set_stroke(opacity=0.2).set_fill(opacity=0.2),
+            first.animate.set_stroke(opacity=1).set_fill(opacity=1),
+        )
+        at(
+            770.81,
+            *(a.animate.shift(2.2 * UP) for a in first[:3]),
+            *(a.animate.shift(3.3 * LEFT) for a in first[3:]),
+        )
+        at(771.61)
+        at(
+            773.08,
+            *(a.animate.shift(2.2 * DOWN) for a in first[:3]),
+            *(a.animate.shift(3.3 * RIGHT) for a in first[3:]),
+            second.animate.set_stroke(opacity=1).set_fill(opacity=1),
+        )
+        at(23230 / 30)
 
 
 class MordellWeil(Scene):
-    """A schematic rank-one example with four torsion points per column."""
+    """Follow the four finite choices from the curve to one fiber over each integer."""
 
     def construct(self):
-        title = words("The Mordell-Weil theorem", y=3.13, scale=1.29)
-        self.play(Write(title))
+        frame = 23230
 
-        def slot(i, j):
-            return pt(i * 1.08, 0.04 - 0.57 * j)
+        def at(t, *anims, **kw):
+            nonlocal frame
+            end = round(30 * t)
+            assert end > frame
+            span = (end - frame - 1e-6) / 30
+            frame = end
+            if anims:
+                self.play(*anims, run_time=span, **kw)
+            else:
+                self.wait(span)
 
-        cols = [A_YELLOW, A_PINK, A_AQUA, A_GREEN]
-        slots = {
-            i: VGroup(
-                *(Dot(slot(i, j), color=col, radius=0.086) for j, col in enumerate(cols))
-            )
-            for i in range(-4, 5)
-        }
-        legend = VGroup(
+        def ring(v, c=A_YELLOW):
+            return Circle(radius=0.19, stroke_width=3.5, color=c).move_to(v)
+
+        def dot(v, c=WHITE):
+            return Dot(v, radius=0.098, color=c)
+
+        def pos(u, v):
+            return pt(-4.04 + 1.56 * u, 0.91 * v)
+
+        # Only the geometry from the last example is needed here.
+        def tail(t):
+            u = 1 + t * t
+            return pos(u, t * np.sqrt(u * (u + 1)))
+
+        def oval(t):
+            u = -0.5 - 0.5 * np.cos(t)
+            return pos(u, 0.5 * np.sin(t) * np.sqrt(1 - u))
+
+        graph = VGroup(
             *(
-                eq(tag, scale=0.78, color=cols[j]).next_to(slot(0, j), RIGHT, buff=0.22)
-                for j, tag in enumerate([r"\mathcal O", "T_1", "T_2", "T_3"])
+                VMobject().set_points_as_corners([f(t) for t in ts])
+                for f, ts in (
+                    (oval, np.linspace(0, TAU, 221)),
+                    (tail, np.linspace(-1.03, 1.03, 211)),
+                )
             )
         )
-        self.play(FadeIn(slots[0]), Write(legend))
-        torsion = eq(r"2T_i=\mathcal O", 3.4, -0.88, 1.12, A_YELLOW)
-        self.play(Write(torsion))
-        self.wait(0.72)
+        graph.set_stroke(A_AQUA, 4.3)
+        axes = VGroup(
+            Line(pos(-1.52, 0), pos(2.41, 0)), Line(pos(0, -2.77), pos(0, 2.77))
+        ).set_stroke("#707884", 1.8)
+        palette = [WHITE, A_PINK, A_LAVENDER, A_GREEN]
+        tors = VGroup(
+            *(
+                dot(v, c)
+                for v, c in zip((pt(-5.62, 1.71), pos(1, 0), pos(0, 0), pos(-1, 0)), palette)
+            )
+        )
+        tlabs = VGroup(
+            *(
+                eq(tex, scale=0.82, color=c).next_to(o, d, buff=0.20)
+                for o, c, d, tex in zip(
+                    tors, palette, [UP, LEFT, DR, DL], [r"\mathcal O", "T_1", "T_2", "T_3"]
+                )
+            )
+        )
+        targets = [pt(1.18, 1.04), pt(3.39, 1.04)]
+        top = VGroup(*(dot(v, c) for v, c in zip(targets, palette)))
+        walk = VGroup(
+            *(dot(pt(1.18 + 1.11 * i, -1.28), A_AQUA if i else WHITE) for i in range(5))
+        )
+        axis = Line(pt(0.7, -1.28), pt(6.25, -1.28)).set_stroke("#6c7985", 2)
+        wand = ring(walk[0].get_center())
+        at(775.43, ShowCreation(axis), GrowFromCenter(walk[0]))
+        self.add(wand)
+        roll = VGroup()
+        for n, t in zip((1, 2, 3), (776.28, 777.05, 777.74)):
+            arc = ArcBetweenPoints(
+                walk[n - 1].get_center(),
+                walk[n].get_center(),
+                angle=-PI / 2,
+                color=A_AQUA,
+                stroke_width=3,
+            )
+            roll.add(arc)
+            at(t, MoveAlongPath(wand, arc), ShowCreation(arc), GrowFromCenter(walk[n]))
+        at(778.19, FadeOut(roll), FadeOut(wand))
+        at(779.79, FadeIn(axes), *(ShowCreation(c) for c in graph))
+        pair = VGroup(dot(tail(0.91), A_PINK), dot(tail(-0.91), A_PINK))
+        connector = Line(tail(0.91), tail(-0.91)).set_stroke(A_PINK, 2.3, opacity=0.7)
+        at(780.59, FadeIn(pair), ShowCreation(connector))
+        group = VGroup(connector, pair)
+
+        def reflect(g, alpha):
+            t = max(1e-6, 0.91 * (1 - alpha))
+            g[0].set_points_as_corners([tail(t), tail(-t)])
+            g[1][0].move_to(tail(t))
+            g[1][1].move_to(tail(-t))
+
+        at(782.51, UpdateFromAlphaFunc(group, reflect))
+        self.remove(group)
+        self.add(tors[1])
+        focus = ring(pos(1, 0), A_PINK)
+        # These are the points fixed by reflection.
+        at(783.42, ShowCreation(focus), FadeIn(tlabs[1]), FadeIn(tors[0]), FadeIn(tlabs[0]))
+        oid = eq(r"\mathcal O", scale=0.83).next_to(top[0], LEFT, buff=0.18)
+        tid = eq("T_1", scale=0.83, color=A_PINK).next_to(top[1], RIGHT, buff=0.18)
+        at(
+            784.44,
+            TransformFromCopy(tors[0], top[0]),
+            TransformFromCopy(tors[1], top[1]),
+            FadeOut(focus),
+            FadeIn(oid),
+            FadeIn(tid),
+        )
+        upper = ArcBetweenPoints(*targets, angle=-PI * 0.68, color=A_PINK, stroke_width=3.0)
+        lower = ArcBetweenPoints(
+            *targets[::-1], angle=-PI * 0.68, color=A_PINK, stroke_width=3.0
+        )
+        # Put the names outside this tiny two-position orbit.
+        oid.next_to(top[0], LEFT, buff=0.18)
+        tid.next_to(top[1], RIGHT, buff=0.18)
+        hero = ring(targets[0])
+        unit = eq("+T_1", scale=0.81, color=A_PINK).next_to(upper, UP, buff=0.16)
+        at(785.53, ShowCreation(upper), MoveAlongPath(hero, upper), FadeIn(unit))
+        at(786.62, ShowCreation(lower), MoveAlongPath(hero, lower))
+        at(787.53)
+        at(788.74, MoveAlongPath(hero, upper))
+        at(789.92, MoveAlongPath(hero, lower))
+        ident = eq(r"2T_1=\mathcal O", 5.34, 1.04, 0.83, A_PINK)
+        at(790.89, Write(ident))
+        at(791.97, FadeIn(tors[2]), FadeIn(tors[3]), FadeIn(tlabs[2]), FadeIn(tlabs[3]))
+        at(793.06)
+        p0 = eq(r"\mathcal O", scale=0.78).next_to(walk[0], DOWN, buff=0.23)
+        increment = eq("+P", scale=0.81, color=A_AQUA)
+        wand.move_to(walk[0])
+        at(793.61, FadeIn(p0), FadeIn(wand))
+        compare = VGroup()
+        for n, t in zip((1, 2, 3, 4), (794.43, 795.29, 796.09, 796.89)):
+            arc = ArcBetweenPoints(
+                walk[n - 1].get_center(),
+                walk[n].get_center(),
+                angle=-PI / 2,
+                color=A_AQUA,
+                stroke_width=3,
+            )
+            tag = increment.copy().next_to(arc, UP, buff=0.11)
+            compare.add(arc, tag)
+            anims = [
+                MoveAlongPath(wand, arc),
+                ShowCreation(arc),
+                FadeIn(tag),
+                MoveAlongPath(hero, upper if n % 2 else lower),
+            ]
+            if n == 4:
+                anims.append(GrowFromCenter(walk[n]))
+            at(t, *anims)
+        at(797.54)
+
+        # One finite column reappears at every integer. Keep its colors.
+        title = words("The Mordell-Weil theorem", y=3.12, scale=1.12)
+        at(
+            798.57,
+            FadeOut(
+                Group(
+                    top,
+                    oid,
+                    tid,
+                    hero,
+                    upper,
+                    lower,
+                    unit,
+                    ident,
+                    walk,
+                    axis,
+                    wand,
+                    compare,
+                    p0,
+                )
+            ),
+            Write(title),
+        )
+
+        def slot(i, j):
+            return pt(1.12 * i, -0.61 * j - 0.06)
+
+        column0 = VGroup(*(dot(slot(0, j), c) for j, c in enumerate(palette)))
+        oldnames = VGroup(
+            *(tag.copy().next_to(column0[j], RIGHT, buff=0.24) for j, tag in enumerate(tlabs))
+        )
+        generator = dot(slot(1, 0), A_AQUA)
+        ptag = eq("P", scale=0.85, color=A_AQUA).next_to(generator, UP, buff=0.22)
+        at(
+            800.26,
+            FadeOut(graph),
+            FadeOut(axes),
+            Transform(tors, column0),
+            Transform(tlabs, oldnames),
+        )
+        at(801.48, tlabs.animate.shift(LEFT * 1.42))
+        at(802.39, GrowFromCenter(generator), FadeIn(ptag))
+        # Translate the finite set by P and -P, then return to our original column.
+        blocks = {i: column0.copy().shift(i * 1.12 * RIGHT) for i in range(-4, 5)}
+        blocks[0] = tors
+        at(803.31, FadeOut(tlabs))
+        at(804.73, TransformFromCopy(tors, blocks[1]), FadeOut(generator))
+        minus = eq("-P", scale=0.85, color=A_AQUA).next_to(blocks[-1][0], UP, buff=0.22)
+        at(806.11, TransformFromCopy(tors, blocks[-1]), FadeIn(minus))
+        at(807.23)
+        at(808.37, FadeOut(ptag), FadeOut(minus), FadeOut(blocks[-1]), FadeOut(blocks[1]))
+        heads = {
+            i: eq(str(i), color=A_AQUA, scale=0.83).move_to(pt(slot(i, 0)[0], 0.60))
+            for i in range(-4, 5)
+        }
+        rail = Line(pt(-5.33, 0.60), pt(5.33, 0.60)).set_stroke("#52616c", 1.55)
+        at(809.55, ShowCreation(rail))
+        at(810.18, FadeOut(rail), FadeIn(heads[0]))
+        at(811.32, FadeIn(heads[1]))
+        at(812.41)
+        hop = ArcBetweenPoints(
+            heads[0].get_top(),
+            heads[1].get_top(),
+            angle=-PI / 1.9,
+            color=A_AQUA,
+            stroke_width=3,
+        ).shift(0.16 * UP)
+        plus = eq("+1", scale=0.75, color=A_AQUA).next_to(hop, UP, buff=0.10)
+        at(813.28, ShowCreation(hop), FadeIn(plus))
+        at(
+            815.51,
+            LaggedStart(
+                *(FadeIn(heads[i]) for i in (-1, 2, -2, 3, -3, 4, -4)), lag_ratio=0.22
+            ),
+        )
+        at(816.23, FadeOut(hop), FadeOut(plus))
+        at(817.37, TransformFromCopy(tors, blocks[1]))
+        at(
+            820.69,
+            LaggedStart(
+                *(TransformFromCopy(tors, blocks[i]) for i in (-1, 2, -2, 3, -3, 4, -4)),
+                lag_ratio=0.37,
+            ),
+        )
+        at(821.82)
+        target = ring(slot(3, 2))
+        at(822.76, ShowCreation(target))
+        at(823.81)
+        box = RoundedRectangle(width=0.74, height=3.18, corner_radius=0.16).set_stroke(
+            A_AQUA, 2.6
+        )
+        box.move_to(pt(slot(3, 0)[0], -0.64))
+        horiz = RoundedRectangle(width=10.05, height=0.46, corner_radius=0.14).set_stroke(
+            A_LAVENDER, 2.5
+        )
+        horiz.move_to(slot(0, 2))
+        sample = VGroup(eq("3P", color=A_AQUA), eq("+"), eq("T_2", color=A_LAVENDER))
+        sample.arrange(RIGHT, buff=0.14).scale(1.04).move_to(pt(0, -2.98))
+        at(824.91, ShowCreation(box))
+        at(826.12, TransformFromCopy(heads[3], sample[0]))
+        at(827.05, ShowCreation(horiz))
+        at(828.08, FadeIn(sample[1]), TransformFromCopy(tors[2], sample[2]))
         formula = VGroup(
             eq(r"E(\mathbb Q)"),
             eq(r"\simeq"),
             eq(r"E(\mathbb Q)_{\rm tors}", color=A_PINK),
             eq(r"\oplus"),
-            eq(r"\mathbb Z^m", color=A_AQUA),
+            eq(r"\mathbb Z", color=A_AQUA),
         )
-        formula.arrange(RIGHT, buff=0.26).scale(1.2).move_to(pt(0, 1.75))
-        self.play(FadeOut(torsion), FadeOut(legend), Write(formula[:3]))
-        heads = VGroup(
-            *(
-                eq(l, scale=0.75, color=A_GREY).next_to(slot(i, 0), UP, buff=0.18)
-                for i, l in enumerate(
-                    ["-4P", "-3P", "-2P", "-P", r"\mathcal O", "P", "2P", "3P", "4P"], -4
-                )
-            )
-        )
-        self.play(TransformFromCopy(slots[0], slots[1]), Write(heads[4:6]))
-        self.play(
+        formula.arrange(RIGHT, buff=0.20).scale(1.02).move_to(pt(0, 1.88))
+        at(830.26, Write(formula))
+        at(831.42, FadeOut(box), FadeOut(horiz), FadeOut(target), FadeOut(sample))
+        # Erasing the torsion coordinate only identifies points in a single column.
+        at(
+            834.46,
             LaggedStart(
-                *[TransformFromCopy(slots[0], slots[i]) for i in [-1, 2, -2, 3, -3, 4, -4]],
-                lag_ratio=0.15,
+                *(
+                    Transform(blocks[i], VGroup(*(dot(slot(i, 0), A_AQUA) for j in range(4))))
+                    for i in range(-4, 5)
+                ),
+                lag_ratio=0.09,
             ),
-            FadeIn(heads[:4]),
-            FadeIn(heads[6:]),
-            run_time=2.2,
         )
-        dimension = eq("m=1", 5.75, -0.89, 1.04, A_AQUA)
-        self.play(Write(formula[3:]), Write(dimension))
-        cursor = Circle(radius=0.17, color=A_YELLOW, stroke_width=3).move_to(slot(0, 0))
-        self.play(ShowCreation(cursor))
-        self.play(cursor.animate.move_to(slot(3, 0)), run_time=1.25)
-        example = eq("3P+T_2", 0, -2.86, 1.13, A_AQUA)
-        self.play(cursor.animate.move_to(slot(3, 2)), Write(example))
-        self.wait()
-        self.play(FadeOut(cursor), FadeOut(example), FadeOut(dimension), run_time=0.7)
-        self.play(
-            *[d.animate.move_to(slot(i, 0)) for i, group in slots.items() for d in group],
-            run_time=1.85,
-        )
-        self.play(
-            Write(
-                eq(r"E(\mathbb Q)/E(\mathbb Q)_{\rm tors}\simeq\mathbb Z^m", 0, -1.74, 1.17)
-            )
-        )
-        self.wait(1.45)
+        self.remove(*blocks.values())
+        row = VGroup(*(dot(slot(i, 0), A_AQUA) for i in range(-4, 5)))
+        self.add(row)
+        at(835.65, FadeOut(title), FadeOut(formula), FadeOut(VGroup(*heads.values())))
+        at(836.61, row.animate.shift(1.56 * UP))
+        arrow = Arrow(pt(-1.9, 1.5), pt(1.9, 1.5), buff=0.10, color=A_AQUA, stroke_width=4.2)
+        arrow.shift(0.36 * DOWN)
+        rank1 = eq("m=1", 5.71, 1.50, 0.97, A_AQUA)
+        at(838.11, GrowArrow(arrow))
+        at(839.6, Write(rank1))
+        at(840.71)
+        base = row.copy().shift(3.02 * DOWN)
+        lower, upper = (base.copy().shift(y * UP) for y in (-0.82, 0.82))
+        at(841.68, TransformFromCopy(row, base))
+        at(842.69, TransformFromCopy(base, lower), TransformFromCopy(base, upper))
+        bx = Arrow(pt(0, -1.52), pt(1.12, -1.52), buff=0.12, color=A_AQUA, stroke_width=4.5)
+        by = Arrow(pt(0, -1.52), pt(0, -0.70), buff=0.12, color=A_PINK, stroke_width=4.5)
+        rank2 = eq("m=2", 5.71, -1.52, 0.97, A_PINK)
+        at(843.73, GrowArrow(bx), GrowArrow(by), Write(rank2))
+        at(25387 / 30)
 
 
 class FiniteOrInfinite(Scene):
@@ -1539,132 +2542,595 @@ class FoldingPoints(Scene):
 
 
 class SameCounts(Scene):
-    """Each pair of rows packs the two grids in counting order, including O."""
+    """Pair points from the two grids before revealing either count."""
 
     def construct(self):
-        centers = [-4.73, 4.73]
-        colors = [A_PINK, A_AQUA]
-        titles = VGroup(
-            eq(r"y^2=x^3-x", centers[0], 3.05, 1.12, A_PINK),
-            eq(r"y^2=x^3-36x", centers[1], 3.05, 1.12, A_AQUA),
-            eq("p", -2.32, 3.05, 1.02, A_YELLOW),
+        frame = 0
+
+        def to(t, *moves, **kw):
+            nonlocal frame
+            end = round(t * 30)
+            assert end > frame
+            duration = (end - frame - 1e-6) / 30
+            frame = end
+            if moves:
+                self.play(*moves, run_time=duration, **kw)
+            else:
+                self.wait(duration)
+
+        colors = (A_PINK, A_AQUA)
+        centers = (-4.58, 4.58)
+        signs = (-1, 1)
+        title = VGroup(
+            eq(r"y^2\equiv x^3-x", centers[0], 3.08, 1.09, A_PINK),
+            eq(r"y^2\equiv x^3-36x", centers[1], 3.08, 1.09, A_AQUA),
         )
-        rule = Line(pt(-2.56, 2.58), pt(2.56, 2.58), color=A_GREY, stroke_width=1.2)
-        self.play(Write(titles), ShowCreation(rule), run_time=1.25)
-        old = VGroup()
-        for i, p in enumerate((5, 7, 11, 13)):
-            row = 1.87 - i * 1.46
-            grids, dots, packed, sums = VGroup(), VGroup(), VGroup(), VGroup()
-            for j, n in enumerate((1, 6)):
-                grid, place = residue_grid(p, pt(centers[j], 0), 3.7)
-                additions = eq(r"\mathcal O", centers[j] - 0.24, -2.56, 0.81, A_YELLOW)
-                grids.add(VGroup(grid, additions))
-                field = finite_points(n, p, place, colors[j], 0.136 - i * 0.012)
-                infinity = Dot(pt(centers[j] + 0.24, -2.56), radius=0.116, color=colors[j])
-                dots.add(VGroup(infinity, *field))
-                slots = VGroup(*(
-                    Dot(pt(-1.72 + k * 0.186, row + (0.22 - j * 0.44)),
-                        color=colors[j], radius=0.068)
-                    for k in range(len(field) + 1)
-                ))
-                packed.add(slots)
-                sums.add(eq(str(len(slots)), 2.33, row + 0.22 - j * 0.44, 0.81, colors[j]))
-            prime = eq(str(p), -2.32, row, 0.99, A_YELLOW)
-            animations = [Write(prime), FadeIn(grids)]
-            if i:
-                animations.append(FadeOut(old))
-            self.play(*animations, run_time=0.66)
-            self.play(
-                *[LaggedStartMap(GrowFromCenter, s, lag_ratio=0.13) for s in dots],
-                run_time=1.12,
+        infinity = VGroup(
+            *(eq(r"\mathcal O", x - 0.24, -2.67, 0.84, A_YELLOW) for x in centers)
+        )
+        label = eq("p=", -0.29, 3.08, 1.08, A_YELLOW)
+
+        def prime(p):
+            return eq(str(p), 0.57, 3.08, 1.09, A_YELLOW)
+
+        def grids(p):
+            mesh, dots = VGroup(), VGroup()
+            for center, n, color in zip(centers, [1, 6], colors):
+                g, xy = residue_grid(p, pt(center, 0), 4.0)
+                mesh.add(g)
+                # Match points from the top row down. This order keeps the
+                # points from crossing over one another as they leave a grid.
+                pts = sorted(
+                    (
+                        (x, y)
+                        for x in range(p)
+                        for y in range(p)
+                        if (y * y - x**3 + n * n * x) % p == 0
+                    ),
+                    key=lambda q: (-q[1], q[0]),
+                )
+                field = VGroup(
+                    *(Dot(xy(x, y), radius=min(0.13, 1.32 / p), color=color) for x, y in pts)
+                )
+                field.add(Dot(pt(center + 0.22, -2.67), radius=0.116, color=A_YELLOW))
+                assert len(field) == count(n, p)
+                dots.add(field)
+            return mesh, dots
+
+        def pack(fields, n, end):
+            # Every bead has one source. Stops are shared across both columns.
+            packed = VGroup(VGroup(), VGroup())
+            batches = []
+            for i in range(n):
+                pair = []
+                for j, sign in enumerate(signs):
+                    src = fields[j][i]
+                    dest = Dot(
+                        pt(sign * 0.32, 2.04 - i * 0.251), color=src.get_color(), radius=0.093
+                    )
+                    pair.append(TransformFromCopy(src, dest, path_arc=-sign * 0.24))
+                    packed[j].add(dest)
+                batches.append(AnimationGroup(*pair))
+            to(end, LaggedStart(*batches, lag_ratio=1.54 / n))
+            return packed
+
+        def connect(packed, end):
+            ties = VGroup(
+                *(
+                    Line(
+                        a.get_center() + RIGHT * 0.106,
+                        b.get_center() - RIGHT * 0.106,
+                        stroke_width=2.1,
+                        color="#bcc4cf",
+                    )
+                    for a, b in zip(*packed)
+                )
             )
-            if p == 11:
-                self.wait(1.05)
-            # The arrays remain in place after the grids change. At eleven
-            # the dots move, yet the two strips still have the same length.
-            self.play(
-                *[TransformFromCopy(dots[j], packed[j], path_arc=(-1)**j * 0.42)
-                  for j in range(2)],
-                run_time=1.25,
+            to(end, LaggedStart(*(ShowCreation(link) for link in ties), lag_ratio=0.19))
+            return ties
+
+        def total(sign, n, color):
+            return eq(str(n), 1.09 * sign, 2.04 - 0.251 * (n - 1), 1.2, color)
+
+        def tally(n):
+            return VGroup(*(total(s, n, c) for s, c in zip(signs, colors)))
+
+        digit = prime(5)
+        mesh, fields = grids(5)
+        self.add(mesh[1], fields[1], title[1], infinity[1], label, digit)
+        to(0.97, FadeIn(mesh[0]), FadeIn(infinity[0]), Write(title[0]))
+        to(2.03, LaggedStartMap(GrowFromCenter, fields[0], lag_ratio=0.14))
+        beads = pack(fields, 8, 3.47)
+        links = connect(beads, 3.99)
+        nums = tally(8)
+        to(4.50, FadeIn(nums))
+        to(4.74)
+        # Switch the two factors. The same remainder explains both early ties.
+        remainder = VGroup(
+            *(eq(tex, scale=1.01) for tex in ["36", "=", "7", r"\cdot", "5", "+", "1"])
+        )
+        remainder.arrange(RIGHT, buff=0.117).move_to(pt(0, -1.42))
+        remainder[4].set_color(A_YELLOW)
+        remainder[6].set_color(A_AQUA)
+        to(5.98, Write(remainder[:5]))
+        to(6.78, FadeIn(remainder[5:], shift=0.12 * LEFT))
+        to(7.41)
+        reduced = title[0].copy().set_color(A_AQUA).set_x(centers[1])
+        original = title[1].copy()
+        to(8.56, Transform(title[1], reduced))
+        to(
+            9.39,
+            *(dot.animate.scale(1.29) for group in fields for dot in group),
+            rate_func=there_and_back,
+        )
+        to(10.33)
+
+        g7, f7 = grids(7)
+        to(
+            11.17,
+            Transform(digit, prime(7)),
+            FadeOut(mesh),
+            FadeIn(g7),
+            *(Transform(a, b) for a, b in zip(fields, f7)),
+        )
+        to(11.62)
+        seven, five = remainder[2], remainder[4]
+        to(
+            12.83,
+            Transform(five, five.copy().move_to(seven).set_color(WHITE), path_arc=-PI),
+            Transform(seven, seven.copy().move_to(five).set_color(A_YELLOW), path_arc=-PI),
+        )
+        to(13.61, remainder[6].animate.scale(1.37), rate_func=there_and_back)
+        to(14.01)
+        to(
+            14.69,
+            FadeOut(remainder),
+            FadeOut(nums),
+            FadeOut(beads),
+            FadeOut(links),
+            Transform(title[1], original),
+            FadeOut(fields),
+        )
+
+        g11, f11 = grids(11)
+        to(15.54, Transform(digit, prime(11)), FadeOut(g7), FadeIn(g11))
+        to(16.83, *(LaggedStartMap(GrowFromCenter, col, lag_ratio=0.10) for col in f11))
+        to(17.39)
+        beads = pack(f11, 12, 19.66)
+        links = connect(beads, 20.77)
+        nums = tally(12)
+        to(21.24, FadeIn(nums[0], shift=0.16 * RIGHT))
+        to(21.93)
+        to(22.44, FadeIn(nums[1], shift=0.16 * LEFT))
+        to(24.53)
+        # Leave a beat for a guess before showing either solution set.
+        g13, f13 = grids(13)
+        to(
+            25.65,
+            FadeOut(g11),
+            FadeOut(f11),
+            FadeOut(nums),
+            FadeOut(beads),
+            FadeOut(links),
+            Transform(digit, prime(13)),
+            FadeIn(g13),
+        )
+        to(27.65)
+        to(28.71, *(LaggedStartMap(GrowFromCenter, col, lag_ratio=0.057) for col in f13))
+        # Put O in the same slot on each side, even though the counts now differ.
+        right = VGroup(*f13[1][:7], f13[1][-1], *f13[1][7:-1])
+        beads = pack((f13[0], right), 8, 29.77)
+        links = connect(beads, 30.21)
+        left_number = total(-1, 8, A_PINK)
+        right_number = total(1, 20, A_AQUA)
+        to(30.64, FadeIn(left_number))
+        others = VGroup(
+            *(
+                Dot(pt(0.32, 2.04 - i * 0.251), color=A_AQUA, radius=0.093)
+                for i in range(8, 20)
             )
-            self.play(FadeIn(sums), run_time=0.5)
-            old = VGroup(grids, dots)
-            self.wait(0.55)
-        extra = VGroup(*packed[1][len(packed[0]):])
-        self.play(ShowCreation(Underline(extra, buff=0.15, color=A_YELLOW)), run_time=0.86)
-        self.wait(1.6)
+        )
+        to(
+            31.96,
+            LaggedStart(
+                *(
+                    TransformFromCopy(src, dest, path_arc=0.28)
+                    for src, dest in zip(right[8:], others)
+                ),
+                lag_ratio=0.117,
+            ),
+        )
+        to(32.54, FadeIn(right_number))
+        to(33.26)
+        # A ruler stops exactly where the other curve runs out of partners.
+        gap = 2.04 - 7.5 * 0.251
+        boundary = DashedLine(
+            pt(-0.72, gap), pt(0.72, gap), dash_length=0.079, stroke_width=2.15, color=A_YELLOW
+        )
+        to(
+            34.10,
+            ShowCreation(boundary),
+            beads.animate.set_opacity(0.35),
+            links.animate.set_stroke(opacity=0.28),
+        )
+        to(
+            35.73,
+            LaggedStart(
+                *(ApplyMethod(dot.scale, 1.34, rate_func=there_and_back) for dot in others),
+                lag_ratio=0.20,
+            ),
+        )
+        to(37.87)
+
+        # Bring the earlier primes back into view so the exceptional row can
+        # be read in the context of the three ties that precede it.
+        to(
+            38.72,
+            *(FadeOut(m) for m in [boundary, beads, links, others, g13, f13, infinity, label]),
+        )
+        line = Line(pt(-3.04, 2.42), pt(3.04, 2.42)).set_stroke(A_GREY, 1.55)
+        to(
+            39.86,
+            title[0].animate.scale(0.72).move_to(pt(-2.36, 3.06)),
+            title[1].animate.scale(0.72).move_to(pt(2.36, 3.06)),
+            Transform(digit, eq("13", 0, -2.04, 1.11, A_YELLOW)),
+            left_number.animate.move_to(pt(-2.36, -2.04)),
+            right_number.animate.move_to(pt(2.36, -2.04)),
+            ShowCreation(line),
+            FadeIn(eq("p", 0, 3.06, 1.04, A_YELLOW)),
+        )
+        rows = VGroup()
+        for i, p in enumerate([5, 7, 11]):
+            y = 1.65 - 1.23 * i
+            rows.add(
+                VGroup(
+                    eq(str(p), 0, y, 1.11, A_YELLOW),
+                    eq(str(count(1, p)), -2.36, y, 1.20, A_PINK),
+                    eq(str(count(6, p)), 2.36, y, 1.20, A_AQUA),
+                )
+            )
+        to(41.44, LaggedStartMap(FadeIn, rows, lag_ratio=0.48))
+        to(42.8)
 
 
 class PrimeRace(Scene):
+    """Redistribute the pairs, multiply the counts, and follow the moving cutoff."""
+
     def construct(self):
-        # Hold each product constant until the next prime. Start at 5
-        # to omit the primes of bad reduction of either curve.
-        limit = 5000
-        primes = [
-            p
-            for p in range(5, limit + 1, 2)
-            if all(p % d for d in range(3, int(np.sqrt(p)) + 1, 2))
-        ]
-        title = eq(r"\prod_{5\leq p\leq X}\frac{\#E(\mathbb F_p)}{p}", 0, 3.01, 1.05)
-        self.play(Write(title))
+        frame = 0
 
-        def pos(x, y):
-            return pt(-5.92 + 10.08 * np.log10(x / 5) / 3, -2.85 + 0.368 * y)
+        def to(t, *moves, **kw):
+            nonlocal frame
+            end = round(t * 30)
+            assert end > frame
+            duration = (end - frame - 1e-6) / 30
+            frame = end
+            if moves:
+                self.play(*moves, run_time=duration, **kw)
+            else:
+                self.wait(duration)
 
-        axes = VGroup(
-            Line(pos(5, 0), pos(limit, 0), stroke_width=2.0),
-            Line(pos(5, 0), pos(5, 13), stroke_width=2.0),
-            eq("X", 5.43, -3.24, 0.93),
-        )
-        for y in (0, 3, 6, 9, 12):
-            axes.add(eq(str(y), scale=0.76).next_to(pos(5, y), LEFT, 0.23))
-            if y:
-                axes.add(Line(pos(5, y), pos(limit, y), color="#3b4249", stroke_width=1.1))
-        for x in (5, 10, 50, 100, 500, 1000, 5000):
-            axes.add(Line(pos(x, 0), pos(x, -0.3), stroke_width=1.7))
-            axes.add(eq(str(x), scale=0.72).next_to(pos(x, 0), DOWN, 0.25))
-        self.play(FadeIn(axes), run_time=1.3)
-        paths, labels = VGroup(), VGroup()
-        for n, color in [(6, A_AQUA), (1, A_PINK)]:
-            product = 1.0
-            points = []
-            for p in primes:
-                points.append(pos(p, product))
-                product *= count(n, p) / p
-                points.append(pos(p, product))
-            end = pos(limit, product)
-            points.append(end)
-            path = VMobject(color=color, stroke_width=2.8)
-            path.set_points_as_corners(points)
-            paths.add(path)
-            labels.add(
-                VGroup(
-                    eq(f"E_{n}", 5.43, end[1] + 0.29, 0.99, color),
-                    eq(f"{product:.3f}", 5.43, end[1] - 0.29, 0.83, color),
-                    Dot(end, radius=0.075, color=color),
+        # Eleven happens to have precisely eleven affine solutions. Pull one
+        # from each double column to fill the four empty columns in this example.
+        def xy(x, y):
+            return pt(0.96 * (x - 5), -0.58 + 0.286 * y)
+
+        grid = VGroup()
+        for i in range(11):
+            grid.add(Line(xy(0, i), xy(10, i)), Line(xy(i, 0), xy(i, 10)))
+        grid.set_stroke("#53606b", 1.48)
+        title = eq("p=11", 0, 3.10, 1.11, A_YELLOW)
+        legend = eq(r"\mathcal O", 5.83, 1.97, 0.80, A_YELLOW)
+        gold = Dot(pt(5.83, 1.51), color=A_YELLOW, radius=0.119)
+        to(1.19, FadeIn(grid), Write(title))
+        cols, markers = VGroup(), VGroup()
+        doubles, holes = [], []
+        for x in range(11):
+            ys = [y for y in range(11) if (y * y - x**3 + 36 * x) % 11 == 0]
+            if len(ys) == 2:
+                doubles.append(x)
+            if not ys:
+                holes.append(x)
+            dots = VGroup(*(Dot(xy(x, y), color=A_AQUA, radius=0.119) for y in ys))
+            cols.add(dots)
+            markers.add(
+                Line(pt(x * 0.96 - 5.08, -2.24), pt(x * 0.96 - 4.52, -2.24)).set_stroke(
+                    A_GREY, 2.8
                 )
             )
-
-        # Give the two paths the same horizontal cutoff even when their
-        # vertical jumps differ. Each prime contributes two line segments.
-        stops = np.log([*primes, limit])
-
-        def reveal(t):
-            u = interpolate(stops[0], stops[-1], t)
-            k = np.searchsorted(stops, u, side="right") - 1
-            if k == len(primes):
-                return 1
-            fraction = (u - stops[k]) / (stops[k + 1] - stops[k])
-            return (2 * k + 1 + fraction) / (2 * len(primes))
-
-        cursor = Line(pos(5, 0), pos(5, 13), color=A_YELLOW, stroke_width=1.5)
-        self.play(
-            *[ShowCreation(path, rate_func=reveal) for path in paths],
-            ApplyMethod(cursor.shift, pos(limit, 0) - pos(5, 0), rate_func=linear),
-            run_time=10,
+        to(
+            3.33,
+            LaggedStart(*(GrowFromCenter(d) for col in cols for d in col), lag_ratio=0.17),
         )
-        self.play(FadeOut(cursor), FadeIn(labels))
-        self.wait(1.6)
+        to(4.13, FadeIn(legend), GrowFromCenter(gold))
+        to(4.41)
+        to(5.87, LaggedStart(*(ShowCreation(m) for m in markers), lag_ratio=0.22))
+        to(6.29)
+        to(
+            8.72,
+            *(
+                d.animate.move_to(pt((x - 5) * 0.96, -1.91 + k * 0.47))
+                for x, col in enumerate(cols)
+                for k, d in enumerate(col)
+            ),
+            grid.animate.set_stroke(opacity=0.19),
+        )
+        to(
+            10.18,
+            *(col.animate.scale(1.34) for col in [cols[x] for x in doubles]),
+            rate_func=there_and_back,
+        )
+        to(10.76)
+        to(11.88, *(markers[x].animate.set_stroke(A_YELLOW, 4.4) for x in holes))
+        to(
+            13.68,
+            LaggedStart(
+                *(
+                    Transform(
+                        cols[x][1],
+                        cols[x][1].copy().move_to(pt((h - 5) * 0.96, -1.91)),
+                        path_arc=1.08 if x > h else -1.08,
+                    )
+                    for x, h in zip(doubles, holes)
+                ),
+                lag_ratio=0.28,
+            ),
+            markers.animate.set_stroke(A_GREY, 2.8),
+        )
+        to(14.33)
+        # The off-grid point joins the others in the numerator. The prime
+        # survives in the denominator of the same factor.
+        row = VGroup(*(d for col in cols for d in col), gold)
+        factor = eq(r"\frac{12}{11}", 1.74, 0.86, 1.36)
+        # Bring all twelve points together before replacing them by one number.
+        # A glyph-by-glyph morph would give each point its own whole fraction.
+        meet = factor.get_center() + 0.27 * UP
+        to(
+            15.10,
+            FadeOut(grid),
+            FadeOut(legend),
+            FadeOut(markers),
+            FadeOut(title),
+            *(Transform(d, d.copy().scale(0.70).move_to(meet), path_arc=-0.42) for d in row),
+        )
+        to(15.52, FadeOut(row), FadeIn(factor))
+        factors = VGroup(
+            eq(r"\frac{8}{5}", -1.74, 0.86, 1.36),
+            eq(r"\cdot", -0.87, 0.86, 1.16),
+            eq(r"\frac{8}{7}", 0, 0.86, 1.36),
+            eq(r"\cdot", 0.87, 0.86, 1.16),
+        )
+        to(17.34, LaggedStartMap(FadeIn, factors, lag_ratio=0.24))
+        product = VGroup(*factors, factor)
+        to(18.23)
+
+        def step(fraction, x, color, up):
+            y = 0.59 if up else -0.59
+            return VGroup(
+                eq(fraction, x, -1.34, 1.33, color),
+                Arrow(
+                    pt(x + 0.76, -1.34 - y),
+                    pt(x + 0.76, -1.34 + y),
+                    buff=0,
+                    color=color,
+                    stroke_width=4.3,
+                ),
+            )
+
+        rise = step(r"\frac{20}{13}", 1.35, A_AQUA, True)
+        fall = step(r"\frac{8}{13}", -2.1, A_PINK, False)
+        to(19.53, FadeIn(rise[0]), GrowArrow(rise[1]))
+        to(20.68)
+        to(21.89, FadeIn(fall[0]), GrowArrow(fall[1]))
+        to(22.69)
+
+        # Start close enough to see each multiplication separately.
+        def near(x, y):
+            return pt(-5.67 + 10.77 * np.log(x / 4) / np.log(4), -2.91 + 1.34 * y)
+
+        def far(x, y):
+            return pt(-5.67 + 10.77 * np.log(x / 4) / np.log(1250), -2.91 + 0.379 * y)
+
+        def axes(place, ceiling, yticks, xticks):
+            base = VGroup(
+                Line(place(4, 0), place(4, ceiling)), Line(place(4, 0), pt(5.62, -2.91))
+            ).set_stroke(A_GREY, 2.15)
+            base.add(eq("X", 5.95, -2.91, 0.86))
+            for y in yticks:
+                base.add(
+                    Line(place(4, y), pt(5.10, place(4, y)[1])).set_stroke("#343e48", 1.33)
+                )
+                base.add(eq(str(y), scale=0.72).next_to(place(4, y), LEFT, 0.20))
+            for x in xticks:
+                base.add(Line(place(x, 0), place(x, 0) + DOWN * 0.10).set_stroke(A_GREY, 2))
+                base.add(eq(str(x), scale=0.74).next_to(place(x, 0), DOWN, 0.23))
+            return base
+
+        close = axes(near, 3.65, [1, 2, 3], [5, 7, 11, 13])
+        far_axes = axes(far, 13, [3, 6, 9, 12], [5, 13, 50, 100, 500, 1000, 5000])
+        to(
+            23.70,
+            FadeOut(rise),
+            FadeOut(fall),
+            FadeIn(close),
+            product.animate.scale(0.82).move_to(pt(-0.52, 2.98)),
+        )
+        prompts = VGroup()
+        lengths = [5, 7, 11]
+        value = 1
+        trajectory = [(4, 1)]
+        for p in lengths:
+            trajectory.append((p, value))
+            value *= count(6, p) / p
+            trajectory.append((p, value))
+        trajectory.append((13, value))
+
+        def stroke(coords, color, width, place=near):
+            return (
+                VMobject()
+                .set_points_as_corners([place(x, y) for x, y in coords])
+                .set_stroke(color, width)
+            )
+
+        common = VGroup(stroke(trajectory, A_AQUA, 9), stroke(trajectory, A_PINK, 4.2))
+        to(26.47, *(ShowCreation(m) for m in common), rate_func=linear)
+        to(26.83)
+        jumps = VGroup()
+        for i, (n, color, t1, t2) in enumerate(
+            [(1, A_PINK, 27.62, 28.99), (6, A_AQUA, 29.95, 31.16)]
+        ):
+            nxt = value * count(n, 13) / 13
+            path = stroke([(13, value), (13, nxt)], color, 5.1)
+            head = Dot(near(13, value), color=color, radius=0.101)
+            marker = eq(
+                r"\times\frac{" + str(count(n, 13)) + "}{13}",
+                near(13, value)[0] + 1.08,
+                near(13, (nxt + value) / 2)[1],
+                0.97,
+                color,
+            )
+            to(t1, FadeIn(marker))
+            to(t2, ShowCreation(path), head.animate.move_to(near(13, nxt)))
+            prompts.add(marker)
+            jumps.add(VGroup(path, head))
+        to(32.03)
+
+        # Only the viewport changes here. All four measured jumps map to
+        # their true logarithmic positions, including the tiny shared prefix.
+        mini = VGroup(
+            stroke(trajectory, A_AQUA, 6.5, far), stroke(trajectory, A_PINK, 3.1, far)
+        )
+        small = VGroup()
+        for n, color in zip([1, 6], [A_PINK, A_AQUA]):
+            nxt = value * count(n, 13) / 13
+            small.add(
+                VGroup(
+                    stroke([(13, value), (13, nxt)], color, 3.6, far),
+                    Dot(far(13, nxt), radius=0.080, color=color),
+                )
+            )
+        # Carry the axes and two shared tick labels along with their points.
+        # Clear the other labels before the new scale comes into view.
+        anchors = VGroup(*close[:3], *close[9:11], *close[15:17])
+        targets = VGroup(*far_axes[:3], *far_axes[11:15])
+        old_labels = VGroup(*close[3:9], *close[11:15])
+        new_labels = VGroup(*far_axes[3:11], *far_axes[15:])
+        to(
+            33.49,
+            FadeOut(prompts),
+            FadeOut(product),
+            Transform(anchors, targets),
+            FadeOut(old_labels, rate_func=lambda a: smooth(min(1, 4 * a))),
+            FadeIn(new_labels, rate_func=lambda a: smooth(max(0, 4 * a - 3))),
+            Transform(common, mini),
+            Transform(jumps, small),
+        )
+        self.remove(anchors, new_labels)
+        self.add(far_axes)
+
+        primes = [
+            p
+            for p in range(17, 5001, 2)
+            if all(p % d for d in range(3, int(np.sqrt(p)) + 1, 2))
+        ]
+        stops = np.log([13, *primes, 5000])
+        paths, heads, tags = VGroup(), VGroup(), VGroup()
+        for n, color in [(1, A_PINK), (6, A_AQUA)]:
+            y = value * (count(n, 13) / 13)
+            coords = [(13, y)]
+            for p in primes:
+                coords.append((p, y))
+                z = np.arange(p, dtype=np.int64)
+                residues = np.bincount(z * z % p, minlength=p)
+                points = 1 + int(residues[(z * z * z - n * n * z) % p].sum())
+                y *= points / p
+                coords.append((p, y))
+            coords.append((5000, y))
+            paths.add(stroke(coords, color, 3.45, far))
+            tags.add(eq(f"E_{n}", 5.88, far(5000, y)[1], 0.99, color))
+            heads.add(Dot(far(5000, y), color=color, radius=0.080))
+
+        def progress(alpha):
+            u = interpolate(stops[0], stops[-1], alpha)
+            k = np.searchsorted(stops, u, side="right") - 1
+            if k >= len(stops) - 1:
+                return 1.0
+            return (2 * k + (u - stops[k]) / (stops[k + 1] - stops[k])) / (len(stops) * 2 - 3)
+
+        cursor = Line(far(13, 0), far(13, 13)).set_stroke(A_YELLOW, 2.2)
+        self.remove(jumps)
+        initial = VGroup(*(item[0] for item in jumps))
+        self.add(initial, cursor)
+        to(
+            37.54,
+            *(ShowCreation(p, rate_func=progress) for p in paths),
+            ApplyMethod(cursor.shift, far(5000, 0) - far(13, 0), rate_func=linear),
+        )
+        to(38.42, FadeOut(cursor), FadeIn(heads), FadeIn(tags))
+        to(41.72)
+
+        # On the log horizontal axis, the conjectured log X growth is a
+        # straight line. These dashed guides convey shape, not exact constants.
+        guide_pink = DashedLine(far(5, 1.55), far(5000, 1.55), dash_length=0.114)
+        guide_blue = DashedLine(
+            far(5, 1.27 * np.log(5)), far(5000, 1.27 * np.log(5000)), dash_length=0.114
+        )
+        guides = VGroup(guide_pink, guide_blue).set_stroke(WHITE, 2.45)
+        to(43.47, paths.animate.set_stroke(opacity=0.53))
+        to(45.21, *(ShowCreation(g) for g in guides))
+        formula = VGroup(eq(r"C(\log X)", -0.10, 3.04, 1.22))
+        exponent = eq("r", scale=0.87, color=A_YELLOW).next_to(formula[0], UR, buff=0.045)
+        formula.add(exponent)
+        to(46.60, Write(formula))
+        to(47.43)
+        graph = VGroup(far_axes, common, initial, paths, guides, tags, heads)
+        to(48.76, graph.animate.scale(0.646).move_to(pt(-2.67, -0.35)))
+
+        rows = VGroup()
+        for i, (color, xs, ys) in enumerate(
+            [
+                (A_PINK, [0], [0]),
+                (A_AQUA, range(-2, 3), [0]),
+                (A_LAVENDER, range(-2, 3), range(-1, 2)),
+            ]
+        ):
+            y = 1.30 - i * 1.65
+            icon = VGroup(
+                *(
+                    Dot(pt(2.66 + x * 0.283, y + j * 0.283), color=color, radius=0.081)
+                    for x in xs
+                    for j in ys
+                )
+            )
+            simplified = eq(["C", r"C\log X", r"C(\log X)^2"][i], 5.08, y, 0.96, color)
+            rows.add(VGroup(icon, simplified))
+        to(50.01, FadeIn(rows[0]))
+        to(51.49)
+        to(
+            52.91,
+            LaggedStartMap(GrowFromCenter, rows[1][0], lag_ratio=0.18),
+            FadeIn(rows[1][1]),
+        )
+        to(54.16)
+        to(
+            55.78,
+            LaggedStartMap(GrowFromCenter, rows[2][0], lag_ratio=0.058),
+            FadeIn(rows[2][1]),
+        )
+        to(57.41)
+        values = VGroup()
+        for i, row in enumerate(rows):
+            values.add(eq(str(i), 5.08, row[0].get_y(), 0.98, A_YELLOW))
+        to(58.61, *(Transform(row[1], v) for row, v in zip(rows, values)))
+        to(59.30)
+        to(
+            60.91,
+            LaggedStart(
+                *(TransformFromCopy(row[1], exponent.copy(), path_arc=-0.42) for row in rows),
+                lag_ratio=0.38,
+            ),
+        )
+        to(1879 / 30)
 
 
 class WilesNotation(Scene):
@@ -2020,45 +3486,242 @@ def real_L(n, s):
 
 
 class AtTheCenter(Scene):
-    def construct(self):
-        def pos(s, value):
-            return pt(10 * (s - 1), 2.33 * value + 0.15)
+    """Test the slope numerically, then ask what forces the intercept."""
 
-        axes = VGroup(Line(pos(0.42, 0), pos(1.58, 0)), Line(pos(1, -1.28), pos(1, 1.02)))
-        axes.set_stroke(A_GREY, 1.6)
-        for s in (0.5, 1, 1.5):
-            axes.add(Line(pos(s, -0.055), pos(s, 0.055), stroke_width=2))
-            axes.add(eq(str(s), scale=0.78).next_to(pos(s, 0), DR, buff=0.12))
-        self.play(ShowCreation(axes), Write(eq("s", 6.15, 0.13, 0.9)))
-        grid = np.linspace(0.5, 1.5, 201)
-        self.wait(2)
-        for n, c in [(1, A_PINK), (6, A_AQUA)]:
-            vals = real_L(n, grid)
-            path = (
-                VMobject()
-                .set_points_as_corners([pos(u, v) for u, v in zip(grid, vals)])
-                .set_stroke(c, 4)
-            )
-            name = eq("L(E_" + str(n) + ",s)", -4.18, 1.85 if n == 1 else -0.82, 0.91, c)
-            self.play(Write(name), ShowCreation(path), run_time=2.1)
-            dot = Dot(pos(0.5, vals[0]), color=c, radius=0.1)
-            # Half of the arclength need not occur at the middle abscissa.
-            to_center = VMobject().set_points_as_corners(
-                [pos(u, v) for u, v in zip(grid, vals) if u <= 1]
-            )
-            self.play(MoveAlongPath(dot, to_center), run_time=1.8)
-            if n == 1:
-                self.play(Write(eq(r"L(E_1,1)\approx 0.656", 3.19, 2.58, 0.85, c)))
+    def construct(self):
+        # Cue times are seconds within minute 23 of the narration.
+        frame = 67
+
+        def to(second, *animations, **kwargs):
+            nonlocal frame
+            end = round(second * 30)
+            assert end > frame
+            duration = (end - frame - 1e-6) / 30
+            frame = end
+            if animations:
+                self.play(*animations, run_time=duration, **kwargs)
             else:
-                tangent = Line(
-                    pos(0.7, -0.3 * 1.90246),
-                    pos(1.3, 0.3 * 1.90246),
-                    color=A_YELLOW,
-                    stroke_width=2.4,
-                )
-                self.play(ShowCreation(tangent), Write(eq(r"L(E_6,1)=0", 3.58, -1.25, 1, c)))
-                self.play(Write(eq(r"L'(E_6,1)\approx1.902", 3.58, -2.05, 0.95, A_YELLOW)))
-        self.wait(2)
+                self.wait(duration)
+
+        # Use the actual L-functions for both the graph and its secants.
+        grid = np.linspace(0.5, 1.5, 1001)
+        pink = real_L(1, grid)
+        blue = real_L(6, grid)
+        # Divide the usual completion by its factor at 1. The central
+        # value is unchanged, and the functional equation still has sign -1.
+        completed = (12 / np.pi) ** (grid - 1) * gamma(grid) * blue
+        assert np.max(np.abs(completed + completed[::-1])) < 1e-10
+        assert abs(blue[500]) < 1e-12
+
+        def wide(s, y=0):
+            return pt(10.25 * (s - 1), 0.12 + 2.34 * y)
+
+        def small(s, y=0):
+            # Leave room for the entire semicircular sweep, including the dot.
+            return pt(-2.46 + 6.04 * (s - 1), 1.90 * y)
+
+        def axes(at):
+            lines = VGroup(Line(at(0.42), at(1.58)), Line(at(1, -1.35), at(1, 1.31)))
+            ticks = VGroup()
+            for x in [0.5, 1, 1.5]:
+                ticks.add(Line(at(x) - UP * 0.08, at(x) + UP * 0.08))
+            marks = VGroup(
+                eq("0.5", scale=0.73).next_to(at(0.5), DOWN, buff=0.20),
+                eq("1", scale=0.79).next_to(at(1), DR, buff=0.19),
+                eq("1.5", scale=0.73).next_to(at(1.5), DOWN, buff=0.20),
+                eq("s", scale=0.83).next_to(at(1.58), RIGHT, buff=0.19),
+            )
+            lines.set_stroke("#8b949f", 1.75)
+            ticks.set_stroke(A_GREY, 2.25)
+            return VGroup(lines, ticks, marks)
+
+        def plot(coords, ys, color, a=0, b=1000):
+            path = [coords(grid[i], ys[i]) for i in range(a, b + 1, 5)]
+            return VMobject().set_points_as_corners(path).set_stroke(color, 4.7)
+
+        def point_on(at, ys, h):
+            return at(1 + h, np.interp(1 + h, grid, ys))
+
+        def ring(location, color, radius=0.4):
+            hoop = Circle(radius=0.125).move_to(location).set_stroke(color, 3.6)
+
+            def grow(m, a):
+                m.set_width(2 * interpolate(0.125, radius, a))
+                m.set_stroke(opacity=1 - a)
+
+            return UpdateFromAlphaFunc(hoop, grow, remover=True, rate_func=rush_from)
+
+        axes1 = axes(wide)
+        graph1, graph6 = plot(wide, pink, A_PINK), plot(wide, blue, A_AQUA)
+        name1 = eq("L(E_1,s)", -4.08, 1.98, 0.94, A_PINK)
+        name6 = eq("L(E_6,s)", -4.08, -0.85, 0.94, A_AQUA)
+        to(3.03, FadeIn(axes1))
+        to(4.64, ShowCreation(graph1), FadeIn(name1))
+        to(6.32, ShowCreation(graph6), FadeIn(name6))
+        to(7.06)
+        pink_center, center = wide(1, pink[500]), wide(1)
+        one = Dot(wide(0.5, pink[0]), color=A_PINK, radius=0.11)
+        to(7.56, GrowFromCenter(one))
+        to(8.97, MoveAlongPath(one, plot(wide, pink, A_PINK, 0, 500)))
+        height = Line(center, pink_center).set_stroke(A_PINK, 4.6)
+        pink_value = eq(r"L(E_1,1)\approx 0.656", 2.95, 2.77, 0.97, A_PINK)
+        to(9.6, ShowCreation(height), ring(pink_center, A_PINK))
+        to(11.44, Write(pink_value))
+        to(12.25)
+        to(13.4, height.animate.set_stroke(width=8), rate_func=there_and_back)
+        to(14.47, *(FadeOut(m) for m in [height, pink_value, graph1, name1, one]))
+
+        # Bring the point to 1. A secant approaches its tangent as h shrinks.
+        crossing = Dot(wide(0.5, blue[0]), color=A_AQUA, radius=0.116)
+        to(14.88, GrowFromCenter(crossing))
+        to(15.90, MoveAlongPath(crossing, plot(wide, blue, A_AQUA, 0, 500)))
+        h0 = 0.425
+        foot = wide(1 + h0)
+        peak = point_on(wide, blue, h0)
+        run = Line(center, foot).set_stroke(WHITE, 3.6)
+        rise = Line(foot, peak).set_stroke(A_AQUA, 4.3)
+        h_mark = eq("h", scale=0.86).next_to(run, DOWN, buff=0.14)
+        sample = Dot(peak, color=A_YELLOW, radius=0.107)
+        to(16.54, ShowCreation(run), FadeIn(h_mark), ring(center, A_AQUA))
+        to(17.18, ShowCreation(rise), GrowFromCenter(sample))
+
+        def endpoints(v):
+            slope = np.interp(1 + v, grid, blue) / v
+            return [wide(1 + t, t * slope) for t in (-0.255, 0.49)]
+
+        secant = Line(*endpoints(h0)).set_stroke(A_YELLOW, 3.3)
+        quotient = eq(r"\lim_{h\to 0}\frac{L(E_6,1+h)}{h}", 3.36, -1.90, 1.07)
+        self.add(secant, crossing, sample)
+        to(18.09, ShowCreation(secant))
+        to(19.4, Write(quotient))
+        to(20.17)
+        assembly = VGroup(secant, run, rise, h_mark, sample, crossing)
+
+        def shrink(g, alpha):
+            h = interpolate(h0, 0.001, alpha)
+            endpoint = point_on(wide, blue, h)
+            base = wide(1 + h)
+            g[0].set_points_as_corners(endpoints(h))
+            g[1].set_points_as_corners([center, base])
+            g[2].set_points_as_corners([base, endpoint])
+            g[3].set_x((base[0] + center[0]) / 2).set_opacity(np.clip((h - 0.08) * 16, 0, 1))
+            g[4].move_to(endpoint).set_opacity(np.clip(h * 32, 0, 1))
+
+        to(22.12, UpdateFromAlphaFunc(assembly, shrink))
+        self.remove(assembly)
+        self.add(secant, crossing)
+        derivative = eq(r"L'(E_6,1)=", scale=0.99, color=A_YELLOW)
+        formula = VGroup(derivative, quotient.copy()).arrange(RIGHT, buff=0.17)
+        formula.move_to(pt(3.34, -1.9))
+        to(23.39, quotient.animate.move_to(formula[1]), FadeIn(derivative, shift=0.17 * RIGHT))
+        to(23.89)
+        slope = eq(r"L'(E_6,1)\approx 1.902", 3.22, -1.75, 1.07, A_YELLOW)
+        to(25.11, FadeOut(derivative), FadeOut(quotient), FadeIn(slope))
+        to(25.68)
+        # A second colored trace detaches the tangent visually from the curve.
+        to(26.83, ShowPassingFlash(secant.copy().set_stroke(WHITE, 6), time_width=0.32))
+        to(28.69)
+
+        # A finite drawing cannot settle the central value. Mask just that
+        # neighborhood while we look at the functional equation.
+        blind = Dot(center, radius=0.214, color=BLACK)
+        rim = Circle(radius=0.215).move_to(center).set_stroke(WHITE, 2.7)
+        to(29.91, FadeOut(secant), FadeOut(slope), FadeOut(crossing))
+        to(30.89, ring(center, A_AQUA, 0.70), GrowFromCenter(blind), FadeIn(rim))
+        to(31.34)
+        # Keep the 1 tick readable while masking the tiny neighborhood.
+        to(
+            32.65,
+            blind.animate.scale(2.25),
+            rim.animate.scale(2.25),
+            axes1[2][1].animate.shift(0.25 * DR),
+        )
+        query = eq("?", center[0], center[1], 0.97)
+        to(33.23, FadeIn(query))
+        to(34.77)
+
+        # Unequal absolute heights at matching distances from 1.
+        axes2 = axes(small)
+        axes2[2][1].shift(0.165 * DR)
+        small_origin = small(1)
+        small_graph = plot(small, blue, A_AQUA)
+        function = VGroup(
+            eq("F(s)=", scale=0.96, color=A_AQUA),
+            eq("c(s)", scale=0.96, color=A_YELLOW),
+            eq("L(E_6,s)", scale=0.96, color=A_AQUA),
+        )
+        function.arrange(RIGHT, buff=0.10).move_to(pt(4.05, 1.44))
+        mask = VGroup(blind, rim, query)
+        self.add(mask)
+        to(35.48, FadeOut(name6))
+        to(
+            36.84,
+            Transform(axes1, axes2),
+            Transform(graph6, small_graph),
+            mask.animate.scale(0.68).move_to(small_origin),
+            FadeIn(function[2]),
+        )
+        distance = 0.45
+
+        def gauge(at, h):
+            base, top = small(1 + h), point_on(small, at, h)
+            return VGroup(
+                Line(base, top).set_stroke(A_YELLOW, 3.8),
+                Dot(top, radius=0.108, color=A_YELLOW),
+            )
+
+        right, left = gauge(blue, distance), gauge(blue, -distance)
+        to(37.67, ShowCreation(right[0]), GrowFromCenter(right[1]))
+        to(38.71, ShowCreation(left[0]), GrowFromCenter(left[1]))
+        to(39.46)
+        to(40.18, FadeIn(function[1], shift=LEFT * 0.13))
+        norm = eq("c(1)=1", 4.05, 0.47, 0.86, A_YELLOW)
+        to(41.20, Write(norm))
+        to(41.53)
+        # Only the completed curve has the half-turn symmetry.
+        self.add(graph6, right, left, mask)
+        to(
+            43.00,
+            Transform(graph6, plot(small, completed, A_AQUA)),
+            Transform(right, gauge(completed, distance)),
+            Transform(left, gauge(completed, -distance)),
+            FadeIn(function[0]),
+        )
+        to(43.48, graph6.animate.set_stroke(opacity=0.49), left.animate.set_opacity(0.41))
+        turning = VGroup(plot(small, completed, A_AQUA, 500, 1000), right.copy())
+        self.add(turning, mask)
+        to(45.74, Rotate(turning, PI, about_point=small_origin))
+        to(
+            46.35,
+            FadeOut(turning),
+            graph6.animate.set_stroke(opacity=1),
+            left.animate.set_opacity(1),
+        )
+        relation = eq("F(1+h)=-F(1-h)", 4.05, -0.98, 0.94, A_AQUA)
+        to(47.27, FadeIn(relation))
+        pair = VGroup(left, right)
+
+        def converge(g, alpha):
+            h = interpolate(distance, 0.078, alpha)
+            for measurement, dx in zip(g, [-h, h]):
+                end = point_on(small, completed, dx)
+                measurement[0].set_points_as_corners([small(1 + dx), end])
+                measurement[1].move_to(end)
+
+        self.add(pair, mask)
+        to(49.51, UpdateFromAlphaFunc(pair, converge))
+        to(50.65)
+        self.remove(pair)
+        self.add(left, right, mask)
+        to(
+            51.32,
+            FadeOut(mask),
+            FadeOut(left[0]),
+            FadeOut(right[0]),
+            left[1].animate.move_to(small_origin),
+            right[1].animate.move_to(small_origin),
+        )
+        to(51.40)
 
 
 class RankEquality(Scene):
@@ -2991,15 +4654,19 @@ class HiddenPoint(Scene):
 
     def construct(self):
         def loc(x, y):
-            return pt(-4.38 + 0.27*x, -0.35 + 0.043*y)
+            return pt(-4.38 + 0.27 * x, -0.35 + 0.043 * y)
 
         oval = ParametricCurve(
-            lambda t: loc(-3 - 3*np.cos(t), 3*np.sin(t)*np.sqrt(9 + 3*np.cos(t))),
-            (0, TAU, 0.03), color=A_AQUA, stroke_width=4.4,
+            lambda t: loc(-3 - 3 * np.cos(t), 3 * np.sin(t) * np.sqrt(9 + 3 * np.cos(t))),
+            (0, TAU, 0.03),
+            color=A_AQUA,
+            stroke_width=4.4,
         )
         tail = ParametricCurve(
-            lambda t: loc(6 + t*t, t*np.sqrt((6 + t*t)*(12 + t*t))),
-            (-2.91, 2.91, 0.03), color=A_AQUA, stroke_width=4.4,
+            lambda t: loc(6 + t * t, t * np.sqrt((6 + t * t) * (12 + t * t))),
+            (-2.91, 2.91, 0.03),
+            color=A_AQUA,
+            stroke_width=4.4,
         )
         curve = eq("y^2=x^3-36x", -4.32, -1.95, 1, A_AQUA)
         self.play(Write(curve), ShowCreation(oval), ShowCreation(tail), run_time=1.65)
@@ -3007,24 +4674,38 @@ class HiddenPoint(Scene):
         # In these coordinates the line y=3x cuts at (-3,-9), (0,0) and (12,36).
         first = Line(loc(-8, -24), loc(17, 51), color=A_YELLOW, stroke_width=3)
         self.play(ShowCreation(first), run_time=1.3)
-        choices = VGroup(*(Circle(radius=0.155, stroke_width=3, color=A_PINK)
-                           .move_to(loc(x, 3*x)) for x in [-3, 0, 12]))
+        choices = VGroup(
+            *(
+                Circle(radius=0.155, stroke_width=3, color=A_PINK).move_to(loc(x, 3 * x))
+                for x in [-3, 0, 12]
+            )
+        )
         self.play(LaggedStartMap(ShowCreation, choices, lag_ratio=0.48), run_time=1.22)
         self.wait(1)
-        second = Line(p+pt(-4.7, 1.1), p+pt(1.61, -1.61*1.1/4.7),
-                      color=A_YELLOW, stroke_width=3)
+        second = Line(
+            p + pt(-4.7, 1.1), p + pt(1.61, -1.61 * 1.1 / 4.7), color=A_YELLOW, stroke_width=3
+        )
         self.play(ShowCreation(second), run_time=1.4)
         self.wait(0.7)
         self.play(FadeOut(choices[:2]), FadeOut(curve), run_time=0.66)
         bundle = VGroup()
         for m in [-0.04, 0.13, 0.29, 0.72, 1.05, 1.6, 2.7, 5.8]:
-            a = min(5.05, 3.92/abs(m))
-            b = min(1.52, 1.86/abs(m))
-            bundle.add(Line(p-a*pt(1, m), p+b*pt(1, m),
-                            stroke_width=2, stroke_opacity=0.68, color=A_YELLOW))
+            a = min(5.05, 3.92 / abs(m))
+            b = min(1.52, 1.86 / abs(m))
+            bundle.add(
+                Line(
+                    p - a * pt(1, m),
+                    p + b * pt(1, m),
+                    stroke_width=2,
+                    stroke_opacity=0.68,
+                    color=A_YELLOW,
+                )
+            )
         self.play(LaggedStartMap(ShowCreation, bundle, lag_ratio=0.2), run_time=1.64)
         dot = Dot(p, radius=0.113, color=A_RED)
-        self.play(ReplacementTransform(choices[2], dot), Flash(p,color=A_RED,flash_radius=0.34))
+        self.play(
+            ReplacementTransform(choices[2], dot), Flash(p, color=A_RED, flash_radius=0.34)
+        )
         form = eq(r"ax+by+c=0", 3.52, 1.68, 1.1)
         data = eq(r"12a+36b+c=0", 3.52, 0.39, 1.1, A_YELLOW)
         self.play(Write(form))
@@ -3034,16 +4715,21 @@ class HiddenPoint(Scene):
         self.play(Write(answer))
         self.wait(0.9)
         tri = triangle(2.67, -0.94, 2.22, 1.665, A_AQUA)
-        self.play(FadeOut(form), FadeOut(data), answer.animate.shift(1.10*DOWN),
-                  TransformFromCopy(dot, tri), run_time=1.18)
+        self.play(
+            FadeOut(form),
+            FadeOut(data),
+            answer.animate.shift(1.10 * DOWN),
+            TransformFromCopy(dot, tri),
+            run_time=1.18,
+        )
         sides = lengths(tri, ("4", "3", "5"), 0.78)
         self.play(Write(sides))
         self.wait(1.2)
         self.play(FadeOut(tri), FadeOut(sides), FadeOut(answer))
-        a = eq(r"m\le r", 3.54, -0.52, 1.36, A_AQUA)
-        b = eq(r"r\le m", 3.54, 0.92, 1.36, A_PINK)
-        self.play(Write(b))
+        a = eq(r"m\le r", 3.54, 0.92, 1.36, A_AQUA)
+        b = eq(r"r\le m", 3.54, -0.52, 1.36, A_PINK)
         self.play(Write(a))
+        self.play(Write(b))
         self.play(ReplacementTransform(VGroup(a, b), eq("m=r", 3.54, 0.25, 1.69, A_YELLOW)))
         self.wait(1.4)
 
