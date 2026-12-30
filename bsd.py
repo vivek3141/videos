@@ -7,6 +7,11 @@ Run from this directory, e.g.:
 
 SCENES_IN_ORDER gives the main cut. Render at 30 fps for the timed
 sequences. Extend the remaining holds to fit the voice track.
+
+Use the single Google Docs recording tab for all narration. When a scene
+changes, refresh its render and matching script stills. When the script or
+timing changes, rebuild the captions, review, excerpts and production bundle.
+Run bsd_sync.py on a fresh script export before sharing the cut.
 """
 
 from manimlib import *
@@ -1812,6 +1817,55 @@ class Directions(Scene):
             )
         )
         at(737.58)
+        # A point can fail to be an integer multiple of P and still fit on
+        # this very line. Keep the endpoints of the three P steps fixed
+        # while two equal Q steps span the same distance.
+        to = play_until(self, 0)
+        strip = VGroup(rowline, whole, tags[0], tags[1])
+        strip.save_state()
+
+        def close(i):
+            return pt(2.0 * (i - 1.5), -0.45)
+
+        to(
+            1.22,
+            rowline.animate.stretch(1.4, 0).set_y(-0.45),
+            *(row[i].animate.move_to(close(i)) for i in row),
+            *(tags[i].animate.shift(close(i) - where(i)) for i in (0, 1)),
+        )
+        ends = VGroup(*(
+            eq(tex, scale=0.8, color=A_AQUA).next_to(row[i], DOWN, buff=0.22)
+            for i, tex in [(2, "2P"), (3, "3P")]
+        ))
+        hops = VGroup(*(
+            ArcBetweenPoints(close(i), close(i + 1), angle=-PI/2, color=A_AQUA,
+                             stroke_width=3.2) for i in range(3)
+        ))
+        cursor = ring(close(0))
+        to(1.7, FadeIn(ends), FadeIn(cursor))
+        for i, hop in enumerate(hops):
+            to(2.26 + 0.56 * i, ShowCreation(hop), MoveAlongPath(cursor, hop))
+        equality = VGroup(eq("2Q", color=A_PINK), eq("="), eq("3P", color=A_AQUA))
+        equality.arrange(RIGHT, buff=0.17).scale(1.22).move_to(pt(0, 2.26))
+        to(4.22, Write(equality), FadeOut(cursor))
+        middle = dot(close(1.5), A_PINK, 0.106)
+        mark = eq("Q", scale=0.85, color=A_PINK).next_to(middle, DOWN, buff=0.21)
+        # A pair of equal arcs meeting at the midpoint locates Q.
+        jumps = VGroup(*(
+            ArcBetweenPoints(close(i), close(i + 1.5), angle=-0.84 * PI,
+                             color=A_PINK, stroke_width=4.3) for i in [0, 1.5]
+        ))
+        cursor = ring(close(0))
+        to(4.94, FadeIn(cursor), hops.animate.set_stroke(opacity=0.47))
+        to(6.08, ShowCreation(jumps[0]), MoveAlongPath(cursor, jumps[0]))
+        to(6.57, GrowFromCenter(middle), FadeIn(mark))
+        to(7.71, ShowCreation(jumps[1]), MoveAlongPath(cursor, jumps[1]))
+        to(8.32)
+        to(8.77, FadeOut(VGroup(equality, ends, cursor, hops, jumps, middle, mark)))
+        to(9.5, Restore(strip))
+        self.remove(strip)
+        self.add(rowline, whole, tags[0], tags[1])
+
         at(738.62, GrowFromCenter(qd[0]), FadeIn(qn[0]))
         at(739.93, GrowArrow(slant[0]))
         for i, t in ((1, 741.04), (2, 742.09)):
