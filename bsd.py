@@ -906,19 +906,6 @@ class NoDoubleRoots(Scene):
         self.wait(1.65)
 
 
-class PartScene(Scene):
-    CONFIG = {"n": 1, "title": "Rational triangles", "title_color": A_RED}
-
-    def construct(self):
-        self.play(Write(words(f"Part {self.n}", y=2, scale=1.5)))
-        self.play(Write(words(self.title, scale=1.5, color=self.title_color)))
-        self.wait()
-
-
-class PartOne(PartScene):
-    CONFIG = {"n": 1, "title": "Rational points", "title_color": A_AQUA}
-
-
 def hero():
     """3, 4, 5. Keep the orientation used in the semicircle construction."""
     return triangle(-1.5, -2.12, 4, 3, A_AQUA)
@@ -2350,10 +2337,6 @@ class FiniteOrInfinite(Scene):
         self.wait(1.35)
 
 
-class PartTwo(PartScene):
-    CONFIG = {"n": 2, "title": "Counting points", "title_color": A_YELLOW}
-
-
 def count(n, p):
     """Count solutions to E_n over F_p, including the point at infinity."""
     residues = [0] * p
@@ -2362,7 +2345,7 @@ def count(n, p):
     return 1 + sum(residues[(x**3 - n * n * x) % p] for x in range(p))
 
 
-# Part two. Counting the points over finite fields.
+# Counting points over finite fields.
 def residue_grid(p, center, side):
     """One dot per pair of residues. The first row is y = 0."""
     step = side / (p - 1)
@@ -4206,16 +4189,6 @@ class ReadingTheStatement(Scene):
         self.wait(2)
 
 
-class PartThree(PartScene):
-    CONFIG = {"n": 3, "title": "A proof sketch", "title_color": A_ORANGE}
-
-    def construct(self):
-        self.play(Write(words(f"Part {self.n}", y=2, scale=1.5)))
-        # The shorter title would otherwise write in only one second.
-        self.play(Write(words(self.title, scale=1.5, color=self.title_color)), run_time=2)
-        self.wait()
-
-
 class SharedValues(Scene):
     """Tip the coordinate plane. Two proposed heights must sit on one surface."""
 
@@ -5943,11 +5916,10 @@ class TheSamePicture(Scene):
 
 
 # The triangle construction and the extended proof scenes remain available
-# by class name. This cut follows (12, 36) from the real plot to the prime counts.
+# by class name. Keep the explanation continuous, without chapter cards.
 SCENES_IN_ORDER = [
     RationalCoordinates,
     CountingSolutions,
-    PartOne,
     SmoothCubic,
     GeneratingPoints,
     Tangent,
@@ -5955,7 +5927,6 @@ SCENES_IN_ORDER = [
     Directions,
     MordellWeil,
     FiniteOrInfinite,
-    PartTwo,
     FiveByFive,
     FoldingPoints,
     SameCounts,
@@ -5967,7 +5938,6 @@ SCENES_IN_ORDER = [
     AtTheCenter,
     RankEquality,
     ReadingTheStatement,
-    PartThree,
     SharedValues,
     RecoveringAPoint,
     TheSamePicture,
