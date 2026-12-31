@@ -226,7 +226,7 @@ def circle(c,t):
     y=sqrt(3)/2
     u=ease(t,.399,.544)
     foot=screen(x,0)
-    tex(c,r'x=\frac{1}{2}',(RIGHT,405),83,GOLD,ease(t,.363,.46))
+    tex(c,r'x=\dfrac{1}{2}',(RIGHT,405),60,GOLD,ease(t,.363,.46))
     line(c,screen(x,-1.18*u),screen(x,1.18*u),GOLD,3,u,[10,10])
     dot(c,foot,GOLD,9,ease(t,.332,.417))
     line(c,origin,foot,GOLD,5,show(t,.331,.405,.732,.866))
@@ -245,9 +245,9 @@ def circle(c,t):
         dot(c,p,PINK,13,ease(t,.49,.538))
         spot(c,p,PINK,ease(t,.756+j*.069,.916+j*.069))
     tex(c,'1',screen(.132,.48),45,BLUE,show(t,.556,.605,.724,.783))
-    tex(c,r'y^2=1-\frac{1}{4}=\frac{3}{4}',(RIGHT,581),68,WHITE,ease(t,.464,.571))
-    tex(c,r'y=\pm\frac{\sqrt{3}}{2}',(RIGHT-78,789),79,PINK,ease(t,.572,.71))
-    tex(c,r'\notin\ \mathbb{Q}',(RIGHT+155,789),68,PINK,ease(t,.785,.916))
+    tex(c,r'y^2=1-\dfrac{1}{4}=\dfrac{3}{4}',(RIGHT,593),60,WHITE,ease(t,.464,.571))
+    tools.formula(c,r'y=\pm\dfrac{\sqrt{3}}{2}\notin\mathbb{Q}',(RIGHT,790),60,
+                  (74,),(PINK,PINK),(ease(t,.572,.71),ease(t,.785,.916)))
 
 
 def param(m):
@@ -402,18 +402,17 @@ def factor(c,t):
     tex(c,CIRCLE,(RIGHT,mix(218,135,ease(t,.01,.19))),mix(78,64,ease(t,.01,.19)),BLUE)
     tex(c,'y=m(x+1)',(RIGHT,427),66,WHITE,1-ease(t,.019,.1))
     tex(c,r'm=\frac{1}{2}',(RIGHT,658),84,TEAL,1-ease(t,.004,.094))
-    tex(c,r'y=\frac{1}{2}(x+1)',(RIGHT,284),68,TEAL,ease(t,.07,.187))
-    tex(c,r'x^2+\frac{1}{4}(x+1)^2=1',(RIGHT,432),60,WHITE,ease(t,.186,.274))
-    tex(c,r'5x^2+2x-3=0',(RIGHT,567),63,WHITE,ease(t,.267,.348))
+    tex(c,r'y=\dfrac{1}{2}(x+1)',(RIGHT,284),56,TEAL,ease(t,.07,.187))
+    tex(c,r'x^2+\dfrac{1}{4}(x+1)^2=1',(RIGHT,444),56,WHITE,ease(t,.186,.274))
+    tex(c,r'5x^2+2x-3=0',(RIGHT,584),60,WHITE,ease(t,.267,.348))
     # Align the two known roots with the two factors. A 3:4:5 triangle
     # grows on the unit radius as the second factor is solved.
-    trace(c,(RIGHT,336),(RIGHT-30,378),ease(t,.163,.242),TEAL)
+    trace(c,(RIGHT,354),(RIGHT-30,375),ease(t,.163,.242),TEAL)
     a=ease(t,.412,.528)
     spot(c,screen(*FIRST),GOLD,ease(t,.445,.616))
     tex(c,'x=-1',(RIGHT-192,717),59,GOLD,a*(1-ease(t,.548,.607)))
-    tex(c,'(x+1)',(RIGHT-195,717),64,GOLD,ease(t,.607,.675))
-    tex(c,'(5x-3)',(RIGHT+39,717),64,PINK,ease(t,.638,.736))
-    tex(c,'=0',(RIGHT+231,717),63,WHITE,ease(t,.659,.745))
+    tools.formula(c,'(x+1)(5x-3)=0',(RIGHT,717),60,(-72,150),
+                  (GOLD,PINK,WHITE),(ease(t,.607,.675),ease(t,.638,.736),ease(t,.659,.745)))
     x,y=param(.5)
     u,v=ease(t,.776,.869),ease(t,.872,.961)
     k=show(t,.674,.724,.817,.868)
@@ -435,8 +434,8 @@ def factor(c,t):
     dot(c,screen(0,y),PINK,8,v*fade)
     dot(c,foot,GOLD,8,u)
     dot(c,screen(x,y),PINK,14)
-    tex(c,r'x=\frac{3}{5}',(RIGHT-154,882),77,GOLD,u)
-    tex(c,r'y=\frac{4}{5}',(RIGHT+147,882),77,PINK,v)
+    tex(c,r'x=\dfrac{3}{5}',(RIGHT-145,887),60,GOLD,u)
+    tex(c,r'y=\dfrac{4}{5}',(RIGHT+145,887),60,PINK,v)
     spot(c,screen(x,y),PINK,ease(t,.86,.994))
 
 
@@ -459,8 +458,8 @@ def slopes(c,t):
     tex(c,'y=m(x+1)',(RIGHT,284),65,TEAL,ease(t,.101,.159))
     tex(c,r'(x+1)((1+m^2)x+m^2-1)=0',
         (RIGHT,432),49,WHITE,show(t,.129,.231,.418,.495))
-    tex(c,r'x=\frac{1-m^2}{1+m^2}',(RIGHT-163,634),67,PINK,ease(t,.261,.351))
-    tex(c,r'y=\frac{2m}{1+m^2}',(RIGHT+167,634),67,PINK,ease(t,.335,.436))
+    tex(c,r'x=\dfrac{1-m^2}{1+m^2}',(RIGHT-184,656),56,PINK,ease(t,.261,.351))
+    tex(c,r'y=\dfrac{2m}{1+m^2}',(RIGHT+184,656),56,PINK,ease(t,.335,.436))
     tex(c,r'm=\frac{y}{x+1}',(RIGHT,432),69,TEAL,ease(t,.55,.63))
     q=param(m)
     # Discrete stops on the m-axis carry matching points. The pilot dot
@@ -668,18 +667,21 @@ def cubic(c,t):
         spot(c,start,PINK,ease(t,.599+j*.079,.716+j*.079))
     line(c,g(p),g((0,0)),GOLD,4,show(t,.363,.438,.535,.629),[9,9])
     dot(c,g((0,0)),GOLD,8,show(t,.363,.438,.535,.629))
-    spot(c,(RIGHT-217,663),GOLD,ease(t,.465,.571))
+    # One em size and a common vertical rhythm through substitution,
+    # expansion and factoring. Give the radical and the powers full size.
     z=1-ease(t,.765,.832)
-    tex(c,r'y=1-\frac{x}{2}',(RIGHT,195),72,WHITE,ease(t,.21,.268)*z)
-    tex(c,r'\left(1-\frac{x}{2}\right)^2=x^3-4x+1',
-        (RIGHT,352),57,WHITE,ease(t,.263,.342)*z)
-    tex(c,r'x^3-\frac{x^2}{4}-3x=0',(RIGHT,499),61,WHITE,ease(t,.338,.399)*z)
+    tex(c,r'y=1-\dfrac{x}{2}',(RIGHT,167),56,WHITE,ease(t,.21,.268)*z)
+    tex(c,r'\left(1-\dfrac{x}{2}\right)^2=x^3-4x+1',
+        (RIGHT,350),56,WHITE,ease(t,.263,.342)*z)
+    tex(c,r'x^3-\dfrac{x^2}{4}-3x=0',(RIGHT,533),56,WHITE,ease(t,.338,.399)*z)
     spot(c,g(p),GOLD,ease(t,.38,.51))
-    tex(c,'x',(RIGHT-217,663),70,GOLD,ease(t,.432,.492)*z)
-    tex(c,r'\left(x^2-\frac{x}{4}-3\right)',(RIGHT-20,663),64,PINK,ease(t,.479,.549)*z)
-    tex(c,'=0',(RIGHT+222,663),61,WHITE,ease(t,.49,.555)*z)
-    line(c,(RIGHT-143,723),(RIGHT-143+264*ease(t,.516,.58),723),PINK,4,show(t,.516,.582,.71,.762))
-    tex(c,r'x=\frac{1\pm\sqrt{193}}{8}',(RIGHT,839),73,PINK,ease(t,.623,.736)*z)
+    spot(c,(RIGHT-223,716),GOLD,ease(t,.465,.571))
+    tools.formula(c,r'x\left(x^2-\dfrac{x}{4}-3\right)=0',(RIGHT,716),56,
+                  (-198,141),(GOLD,PINK,WHITE),
+                  (ease(t,.432,.492)*z,ease(t,.479,.549)*z,ease(t,.49,.555)*z))
+    line(c,(RIGHT-167,785),(RIGHT-167+274*ease(t,.516,.58),785),
+         PINK,3,show(t,.516,.582,.71,.762))
+    tex(c,r'x=\dfrac{1\pm\sqrt{193}}{8}',(RIGHT,899),56,PINK,ease(t,.623,.736)*z)
     z=ease(t,.907,.969)
     tex(c,r'y=1',(RIGHT,352),70,WHITE,z)
     tex(c,'x(x-2)(x+2)=0',(RIGHT,529),68,WHITE,z)

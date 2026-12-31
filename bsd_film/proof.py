@@ -288,7 +288,7 @@ def layers(c,t):
         for j,start in enumerate(hot):
             arc(c,start,TARGET,ease(t,2.018+.009*j,2.186+.009*j),148-j*75,GREEN,1,13)
 
-CHART=View(434,510,152,68,58,1030,152,905)
+CHART=View(434,510,152,68,58,1030,186,905)
 TARGET=CHART(PPQ)
 
 

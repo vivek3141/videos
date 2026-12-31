@@ -1,5 +1,6 @@
 """Camera-independent drawing primitives for the BSD film. Coordinates are 1920 × 1080."""
 from contextlib import contextmanager
+from typeset import glyphs as _glyphs
 from functools import lru_cache
 from math import atan2, cos, sin, pi
 
@@ -151,26 +152,6 @@ def clip(c, x, y, w, h):
         yield
     finally:
         c.restore()
-
-
-@lru_cache(maxsize=1)
-def _parser():
-    import matplotlib as mpl
-    from matplotlib.mathtext import MathTextParser
-    mpl.rcParams.update({'mathtext.fontset':'cm', 'font.family':'cmr10'})
-    return MathTextParser('agg')
-
-
-@lru_cache(maxsize=1024)
-def _glyphs(s, plain):
-    from matplotlib.font_manager import FontProperties
-    p = _parser()
-    prop = FontProperties(family='cmr10',size=120)
-    img = np.asarray(p.parse(s if plain else '$'+s+'$', dpi=72,prop=prop).image)
-    yy,xx = np.nonzero(img)
-    if len(yy):
-        img = img[yy.min():yy.max()+1,xx.min():xx.max()+1]
-    return Image.fromarray(np.ascontiguousarray(img))
 
 
 def _a8(im):

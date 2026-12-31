@@ -117,12 +117,12 @@ class View(NamedTuple):
             ring(c, pos, 13+15*sin(pi*u), color, 3, a*sin(pi*u))
 
 
-CLOSE = View(555, 525, 180, 165)
-WIDE = View(960, 525, 265, 162, 105, 1815)
-SLOPE = View(500, 610, 165, 103)
+CLOSE = View(555, 550, 180, 156, 70, 1090, 182, 941)
+WIDE = View(960, 545, 265, 158, 105, 1815, 172, 941)
+SLOPE = View(500, 614, 165, 100, 70, 1090, 178, 935)
 THREE = View(782, 524, 225, 86, 100, 1820)
 FOUR = View(722, 526, 213, 50, 100, 1820)
-MERGED = View(555, 528, 135, 49)
+MERGED = View(555, 539, 135, 49, 70, 1090, 175, 941)
 
 
 def head(c, a=1):
@@ -323,10 +323,10 @@ def rational_line(c,g,t,a):
     tex(c,'(-2,1)',g.offset(A,100,61),48,GREEN,a)
     tex(c,'(3,4)',g.offset(B,-109,-57),48,PINK,a)
     x=1470
-    tex(c,r'm=\frac{4-1}{3-(-2)}',(x-55,329),63,WHITE,a*ease(t,.615,.744))
-    tex(c,r'=\frac{3}{5}',(x+172,329),62,GOLD,a*ease(t,.738,.814))
-    tex(c,r'1=\frac{3}{5}(-2)+b',(x,540),63,WHITE,a*ease(t,.798,.872))
-    tex(c,r'b=\frac{11}{5}',(x,751),64,GOLD,a*ease(t,.87,.963))
+    tools.formula(c,r'm=\dfrac{4-1}{3-(-2)}=\dfrac{3}{5}',(x,329),56,
+                  (125,),(WHITE,GOLD),(a*ease(t,.615,.744),a*ease(t,.738,.814)))
+    tex(c,r'1=\dfrac{3}{5}(-2)+b',(x,540),56,WHITE,a*ease(t,.798,.872))
+    tex(c,r'b=\dfrac{11}{5}',(x,751),56,GOLD,a*ease(t,.87,.963))
     # Trace the intercept from the very point substituted in the equation.
     e=ease(t,.812,.932)
     base=(0,11/5)
@@ -350,9 +350,9 @@ def _coefficient(c,t,a):
         w=show*_window(t,begin,begin+.011,begin+.041,begin+.054)
         if not w:
             continue
-        dest=x+178*(i-1)-39
+        dest=x+172*(i-1)-42
         for k in range(3):
-            start=x+178*(k-1)-39+(24 if i==k else -41)
+            start=x+172*(k-1)-42+(24 if i==k else -41)
             stop=dest+(-24 if i==k else 24)
             pts=[]
             for n in range(33):
@@ -362,19 +362,16 @@ def _coefficient(c,t,a):
             length=ease(t,begin,begin+.025)
             path(c,pts,shade,2.6,w*.57,length)
             dot(c,(mix(start,stop,ease(length)),521+95*length),shade,5,w,False)
+    tools.formula(c,r'(x-x_1)(x-x_2)(x-x_3)=0',(x,469),48,(-252,-171,-79,0,93,173),
+                  (WHITE,GREEN,WHITE,PINK,WHITE,GOLD,WHITE),(show,)*7)
     for j,col in enumerate((GREEN,PINK,GOLD)):
-        mid=x+178*(j-1)-39
+        mid=x+172*(j-1)-42
         on=_window(t,.382+j*.05,.394+j*.05,.43+j*.05,.439+j*.05)
-        tex(c,'(',(mid-76,469),53,WHITE,show)
-        tex(c,'x',(mid-41,469),50,WHITE,show)
-        tex(c,rf'-x_{j+1}',(mid+24,475),47,col,show)
-        tex(c,')',(mid+79,469),53,WHITE,show)
         w=ease(t,.37,.393)*(1-ease(t,.524,.553))
         line(c,(mid-57,511),(mid-25,511),WHITE,3,show*w*(1-on))
         line(c,(mid-19,511),(mid+64,511),col,4,show*on)
         tex(c,rf'-x_{j+1}x^2',(mid,662),47,col,
             show*ease(t,.387+j*.05,.41+j*.05))
-    tex(c,'=0',(x+274,469),48,WHITE,show)
 
 
 def roots(c,g,t,a):
@@ -393,7 +390,7 @@ def roots(c,g,t,a):
     clear=1-ease(t,.659,.712)
     given=ease(t,.713,.758)
     tex(c,r'(mx+b)^2=x^3-4x+1',(x,228),53,WHITE,a*ease(t,.058,.164)*clear)
-    tex(c,r'm=\frac{3}{5},\quad b=\frac{11}{5}',(x,248),58,WHITE,a*given)
+    tex(c,r'm=\dfrac{3}{5},\quad b=\dfrac{11}{5}',(x,248),58,WHITE,a*given)
     tex(c,'-2',g.offset((A[0],0),77,122),41,GREEN,a*given)
     tex(c,'3',g.offset((B[0],0),0,122),41,PINK,a*given)
     tex(c,r'x^3-m^2x^2-(4+2mb)x+1-b^2=0',(x,348),43,WHITE,a*ease(t,.165,.265)*clear)
@@ -404,8 +401,8 @@ def roots(c,g,t,a):
     line(c,(1231,539),(1545,539),GOLD,4,a*_window(t,.594,.634,.668,.71))
     tex(c,r'x_1+x_2+x_3=m^2',(x,mix(664,428,ease(t,.68,.757))),56,GOLD,
         a*ease(t,.62,.672))
-    tex(c,r'x_3=\frac{9}{25}-(-2)-3=-\frac{16}{25}',(x,618),55,GOLD,a*ease(t,.731,.844))
-    tex(c,r'y_3=mx_3+b=\frac{227}{125}',(x,824),55,GOLD,a*ease(t,.83,.944))
+    tex(c,r'x_3=\dfrac{9}{25}-(-2)-3=-\dfrac{16}{25}',(x,618),55,GOLD,a*ease(t,.731,.844))
+    tex(c,r'y_3=mx_3+b=\dfrac{227}{125}',(x,824),55,GOLD,a*ease(t,.83,.944))
     _travel(c,g((C[0],0)),g(C),ease(t,.79,.872),GOLD,a)
     u=ease(t,.874,.952)
     line(c,g(C),lerp(g(C),g((0,C[1])),u),GOLD,3,a*u,[6,7])
@@ -630,7 +627,7 @@ def double(c,t):
 def half(c, right, split, reunite, t):
     """Each camera arrives at x = 3 exactly on the seam between the two halves."""
     j = 1 if right else 0
-    each = View(355+959*j,528,124,49,54+959*j,908+959*j)
+    each = View(355+959*j,549,124,49,54+959*j,908+959*j,174,941)
     enter=View(2281,528,124,49,1974,2828) if right else FOUR
     g = between(between(enter,each,split),MERGED,reunite)
     x = 480+960*j
@@ -638,12 +635,12 @@ def half(c, right, split, reunite, t):
     x1 = (-1,3) if right else P
     x2 = P if right else Q
     second = Q if right else P
-    key = '(P+P)+Q' if right else 'P+(P+Q)'
-    tex(c,key,(x,90),51,WHITE,ease(split,.65,1)*(1-ease(reunite,0,.36)))
+    key = r'\bigl(P+P\bigr)+Q' if right else r'P+\bigl(P+Q\bigr)'
+    tex(c,key,(x,83),55,WHITE,ease(split,.65,1)*(1-ease(reunite,0,.36)))
     # Mark the pair that is evaluated first on each side.
     active=_window(t,.392,.455,.498,.548) if right else _window(t,.178,.232,.311,.37)
-    dx=-61 if right else 61
-    line(c,(x+dx-86,135),(x+dx+86,135),GREEN,3.6,active)
+    dx=-54 if right else 54
+    line(c,(x+dx-101,135),(x+dx+101,135),GREEN,3.6,active)
     # Let the right chart recede as the two coordinate markers align.
     # Clipping at the middle would cut through the moving branches.
     with clip(c,0,125,1920,830):
@@ -662,7 +659,7 @@ def half(c, right, split, reunite, t):
         _travel(c,g(x2),g((first[0],-first[1])),ease(z,.072,.222),WHITE)
         g.mark(c,first,GREEN,ease(z,.39,.441)*fading,bump(z,.391,.563))
         tex(c,'2P' if right else 'P+Q',
-            g.offset(first,-70 if right else 99,10 if right else 115),
+            g.offset(first,-99 if right else 99,10 if right else 115),
             43,GREEN,ease(z,.351,.451)*fading)
         g.secant(c,first,second,fading,ease(z,.431,.732))
         _travel(c,g(first),g((3,4)),ease(z,.441,.729),WHITE)

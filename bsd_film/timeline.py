@@ -7,6 +7,7 @@ from math import cos, sin, pi, floor, ceil, exp, atan2, hypot, sqrt
 import os
 from pathlib import Path
 
+import ink
 from ink import *
 
 PAPER = Path(os.getenv('BSD_PAPER', Path(__file__).resolve().parent/'paper'))
@@ -53,23 +54,32 @@ def glow(c,p,r,col,a,stretch=1):
     c.restore()
 
 
-def inscription(c,s,x,y,size,col,tracking=0,family='Latin Modern Roman',a=1):
-    """Individually spaced capitals, including nonprinting word spaces."""
+@lru_cache(None)
+def _engraving(s, size, tracking, resolution):
+    """Set a whole inscription as a single TeX box, including the word gaps."""
+    if tracking:
+        # Explicit word spaces preserve the wide gaps on the brass fascia.
+        letters = {' ': r'\kern.333em', '·': r'\textperiodcentered{}'}
+        spacing = rf'\kern{tracking/size:.6f}em'
+        s = spacing.join(letters.get(ch,ch) for ch in s)
+    mask = ink._glyphs(r'\textrm{' + s + '}', True)
+    dims = tuple(round(d*size*resolution/120) for d in mask.size)
+    return ink._a8(mask.resize(dims, Image.Resampling.LANCZOS))
+
+
+def inscription(c,s,x,y,size,col,tracking=0,a=1):
+    """Center the TeX ink on the original baseline, even on a turning dial."""
     if a<=0 or size<2:return
+    # Match the print resolution of each surface, including the 2x plates.
+    resolution = max(1,round(hypot(*c.user_to_device_distance(1,0))))
+    mask = _engraving(s,size,tracking,resolution)
     c.save()
-    c.select_font_face(family)
-    c.set_font_size(size)
-    fo=cairo.FontOptions()
-    fo.set_hint_style(cairo.HINT_STYLE_NONE)
-    fo.set_hint_metrics(cairo.HINT_METRICS_OFF)
-    c.set_font_options(fo)
-    advances=[c.text_extents(ch)[4]+tracking for ch in s]
-    origin=x-.5*(sum(advances)-tracking)
+    c.translate(x,y-size*(.66 if s.isdigit() else .69))
+    c.scale(1/resolution,1/resolution)
+    c.rectangle(-mask.get_width()/2-1,-1,mask.get_width()+2,mask.get_height()+2)
+    c.clip()
     paint(c,col,a)
-    for ch,dx in zip(s,advances):
-        c.move_to(origin,y)
-        c.show_text(ch)
-        origin+=dx
+    c.mask_surface(mask,-mask.get_width()/2,0)
     c.restore()
 
 
@@ -204,11 +214,10 @@ def imprint(c,name,points):
     c.clip()
     if im.mode=='L':
         # Paint pale stock with dark graphite ink.
-        from ink import _a8
         c.set_source_rgb(.065,.09,.109)
         c.paint()
         c.set_source_rgb(.995,.978,.924)
-        c.mask_surface(_a8(result),left,top)
+        c.mask_surface(ink._a8(result),left,top)
     else:
         buf=bytearray(result.tobytes('raw','BGRX'))
         src=cairo.ImageSurface.create_for_data(buf,cairo.FORMAT_RGB24,*out)
@@ -529,8 +538,10 @@ def vitrine(c,cam,x,k,t,arrive):
     # Calendar legends are engraved on the front fascia of the tray.
     x1,y1=cam(x,-112,151)
     if 62<x1<1858 and y1<1046:
-        a=ease(age,-.48,-.14)*ease(x1,65,516)*(1-ease(x1,1414,1858))
         title=('FEBRUARY   2025','JUNE   2025','19   DECEMBER   2026','DECEMBER   2026')[k]
+        # Fade complete words before either end of a date reaches the crop.
+        clearance=min(x1,1920-x1)-_engraving(title,45,6,1).get_width()/2
+        a=ease(age,-.48,-.14)*ease(clearance,24,248)*(1-ease(y1,1007,1046))
         inscription(c,title,x1,y1,45,CREAM,6,a=a)
 
 

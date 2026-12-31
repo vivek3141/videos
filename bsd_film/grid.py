@@ -125,15 +125,15 @@ class Chart:
         if title:
             tex(c,self.formula,(LEFT,91),59,BLUE,a)
         ox,oy=self.origin
-        with clip(c,71,153,902,744):
+        with clip(c,71,179,902,718):
             k=a*ease(progress,0,.35)
             arrow(c,(71,oy),(971,oy),FAINT,2.7,k,14)
-            arrow(c,(ox,896),(ox,154),FAINT,2.7,k,14)
+            arrow(c,(ox,896),(ox,180),FAINT,2.7,k,14)
             for j in range(-9,10):
                 x,y=self((j,j))
                 if j and 79<x<956:
                     line(c,(x,oy-7),(x,oy+7),GREY,2,k*.56)
-                if j and 172<y<885:
+                if j and 197<y<885:
                     line(c,(ox-7,y),(ox+7,y),GREY,2,k*.56)
             for branch in self.branches():
                 front(c,branch,progress,BLUE,6.2,a)
@@ -153,7 +153,7 @@ class Chart:
         pad=94/hypot(self.sx,m*self.sy)
         grow=ease(t,0,.407)
         full=a*(1-ease(t,.78,1))
-        with clip(c,71,153,902,744):
+        with clip(c,71,179,902,718):
             start,end=lerp(self(p),vx(left-pad),grow),lerp(self(p),vx(right+pad),grow)
             line(c,start,end,WHITE,3.65,full*.9)
             if grow<1:

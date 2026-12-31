@@ -45,11 +45,18 @@ PHRASES = {
 }
 
 
+# Do not leave a relation, a binary operation or its operand dangling
+# across two cues, even when the expression contains ordinary spaces.
+MATH_LINKS = set("+ = − × ≡ ≠ ≈ ≅ < > ≤ ≥ ⇒ ÷".split())
+
+
 def break_cost(words, i):
     if i == len(words):
         return 0
     prev, nxt = words[i-1].lower(), words[i].lower().rstrip(".,!?")
-    if prev[-1] in ".,!?":
+    if prev in MATH_LINKS or nxt in MATH_LINKS or nxt == "(mod":
+        return 1000
+    if prev[-1] in ".,!?…":
         return 0
     if prev + " " + nxt in PHRASES or prev in {"sub", "negative", "modulo"}:
         return 9
@@ -67,7 +74,7 @@ def partition(words):
         choices = []
         for j in range(i+1, min(len(words), i+16)+1):
             chunk = words[i:j]
-            if len(' '.join(chunk)) > 86 or j not in best:
+            if len(' '.join(chunk)) > 86 or j not in best or break_cost(words,j) >= 1000:
                 continue
             if ' '.join(chunk).count('(') != ' '.join(chunk).count(')'):
                 continue
@@ -76,7 +83,8 @@ def partition(words):
                 cuts.append((0, ' '.join(chunk)))
             for k in range(1,len(chunk)):
                 a,b=' '.join(chunk[:k]),' '.join(chunk[k:])
-                if len(a)>44 or len(b)>44 or a.count('(')!=a.count(')'):
+                if (len(a)>44 or len(b)>44 or a.count('(')!=a.count(')')
+                        or break_cost(chunk,k)>=1000):
                     continue
                 line_cost = (abs(len(a)-len(b))*.10 - 1.8*(a[-1] in ',.!?')
                              + break_cost(chunk,k))
@@ -86,7 +94,7 @@ def partition(words):
             split_cost, text = min(cuts)
             w = weight(chunk)
             penalty = (.13*(w-11.4)**2 + 1.3*max(0,6-w)**2
-                       + (0 if text[-1] in '.!?' else 2 if text[-1]==',' else 4)
+                       + (0 if text[-1] in '.!?…' else 2 if text[-1]==',' else 4)
                        + 5.0*sum(word[-1] in '.!?' for word in chunk[:-1])
                        + 1.6*break_cost(words,j) + split_cost)
             choices.append((best[j][0]+penalty,[(text,w)]+best[j][1]))

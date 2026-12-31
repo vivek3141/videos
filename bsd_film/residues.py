@@ -649,6 +649,27 @@ def compare(c,t):
     tex(c,r'\mathrm{mod}\;5',(RX,735),48,GREY,ease(t,.836,.919))
 
 
+
+@lru_cache(None)
+def _fraction_axis(expression):
+    """Locate the widest horizontal stroke in the tight LaTeX mask.
+    Numerators and denominators have different heights.  Registering the
+    bar, rather than the image centre, keeps all fractions on the same axis.
+    """
+    from ink import _glyphs
+    image = _glyphs(expression, False)
+    rows = np.asarray(image).sum(axis=1)
+    bar = np.flatnonzero(rows > .88 * rows.max())
+    return (image.height - bar[0] - bar[-1] - 1) / 240.
+
+
+def fraction_on_axis(c, numerator, denominator, x, y, size, color, opacity):
+    if opacity <= 0:
+        return
+    expression = rf'\dfrac{{{numerator}}}{{{denominator}}}'
+    tex(c, expression, (x, y + size*_fraction_axis(expression)), size, color, opacity)
+
+
 def fractions(c,t):
     equation(c)
     old=1-ease(t,.358,.454)
@@ -662,9 +683,9 @@ def fractions(c,t):
     a=1-ease(t,.863,.901)
     n=3*ease(t,.597,.706)+3*ease(t,.713,.82)
     dial(c,n,ease(t,.429,.546),ease(t,.881,.998),True)
-    tex(c,r'\frac{1}{2}\;\equiv',(RX-71,345),92,WHITE,ease(t,.46,.541)*a)
-    tex(c,'?',(RX+107,345),69,WHITE,window(t,.472,.546,.798,.825))
-    tex(c,'3',(RX+107,345),70,TEAL,window(t,.826,.847,.879,.932))
+    tex(c,r'\dfrac{1}{2}\equiv',(RX-39,339),72,WHITE,ease(t,.46,.541)*a)
+    tex(c,'?',(RX+84,338),72,WHITE,window(t,.472,.546,.798,.825))
+    tex(c,'3',(RX+84,340),72,TEAL,window(t,.826,.847,.879,.932))
     tex(c,r'2\cdot\,?\;\equiv\;1',(RX,551),68,WHITE,window(t,.53,.611,.66,.706))
     tex(c,r'2\cdot3=6\equiv1',(RX,551),68,GOLD,ease(t,.715,.779)*a)
     tex(c,r'\mathrm{mod}\;5',(RX,735),49,GREY,ease(t,.524,.609)*a)
@@ -848,7 +869,7 @@ def normalize(c,t):
     tex(c,'+',(RX+155,540),55,WHITE,b)
     ring(c,(RX+248,540),40,TEAL,3,b)
     tex(c,r'\mathcal{O}',(RX+248,540),50,TEAL,b)
-    tex(c,r'\frac{N_p}{p}',(RX,436),117,TEAL,window(t,.453,.511,.552,.616))
+    tex(c,r'\dfrac{N_p}{p}',(RX,436),87,TEAL,window(t,.453,.511,.552,.616))
     # Raise a new factor from its source row. Each travels horizontally,
     # then drops into its own slot without crossing any settled fraction.
     for j,(p,n) in enumerate(zip(PRIMES[:3],N[:3])):
@@ -859,8 +880,7 @@ def normalize(c,t):
         x1=mix(938,x,ease(u,0,.077))
         y1=mix(y,541,ease(u,.057,.139))
         line(c,(920,y),(x1,y),GOLD,2.4,window(u,0,.036,.058,.099)*.55,[5,9])
-        tex(c,rf'\frac{{{n}}}{{{p}}}',(x1,y1),mix(49,111,z),
-            WHITE,ease(z,0,.27))
+        fraction_on_axis(c,n,p,x1,y1,mix(45,81,z),WHITE,ease(z,0,.27))
 
 
 @lru_cache(None)
@@ -881,8 +901,7 @@ def prefix(c,t):
         x=RX-198+198*j
         y=mix(541,138,ease(t,.208,.341))
         opacity=1-ease(t,.329,.402)
-        tex(c,rf'\frac{{{n}}}{{{p}}}',(x,y),mix(111,81,ease(t,.224,.336)),
-            WHITE,opacity)
+        fraction_on_axis(c,n,p,x,y,mix(81,56,ease(t,.224,.336)),WHITE,opacity)
         if j:
             tex(c,r'\cdot',(x-99,y),92,GOLD,opacity*ease(t,.071*j,.071*j+.046))
     tex(c,'=7.2',(RX,728),75,PINK,window(t,.19,.225,.242,.286))
@@ -953,8 +972,11 @@ def product(c,t):
         if j==7:
             a*=1-ease(u,.522,.85)
         q=j
-        tex(c,rf'\prod_{{p\leq {PRIMES[q]}}}\frac{{N_p}}{{p}}',(RX-147,150),68,GOLD,a)
-        tex(c,rf'\approx {data()[q][3]:.2f}',(RX+149,153),64,PINK,a)
+        # The lower limit adds 15 pixels to the cropped product centre.
+        # Line up the approximate sign with its fraction bar at y=135.
+        tex(c,rf'\displaystyle\prod_{{p\leq {PRIMES[q]}}}\frac{{N_p}}{{p}}',
+            (RX-121,150),62,GOLD,a)
+        tex(c,rf'\approx {data()[q][3]:.2f}',(RX+121,131),62,PINK,a)
     if t>.749:
         # The tick at one now lies to the right of the new factor.
         a=window(t,.749,.819,.92,.994)
@@ -1125,7 +1147,7 @@ def investigate(c,t):
         a=ease(t,.652+r*.045,.78+r*.041)
         if a:
             plot(c,r,a,ease(t,.665+r*.041,.86+r*.041))
-    tex(c,r'\prod_{p\leq X}\frac{N_p}{p}',(318,323),92,WHITE,
+    tex(c,r'\displaystyle\prod_{p\leq X}\frac{N_p}{p}',(318,323),86,WHITE,
         window(t,.113,.202,.546,.638))
     # One constant horizontal step equals an entire decade of X. Tie each
     # end of an arrow to the two actual tick marks; leave a faint ruler.

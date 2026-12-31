@@ -4,7 +4,7 @@ The current film runs continuously. Each animation uses normalized time within o
 
 ## Render
 
-Use Python 3.12 with Cairo, FFmpeg, Poppler and Latin Modern Roman. Prepare the paper images below before rendering the full opening. Run these commands from the repository root in a virtual environment.
+Use Python 3.12, Cairo, FFmpeg, Poppler and TeX Live with pdfLaTeX, standalone, amsmath, amssymb, Latin Modern and graphicx. Prepare the paper images below before rendering the full opening. Run these commands from the repository root in a virtual environment.
 
 ~~~sh
 python -m pip install -r bsd_film/requirements.txt
@@ -12,6 +12,7 @@ python bsd.py movies
 python bsd.py frames --stills --width 1536
 python bsd_film/edit.py recording.docx movies review
 python bsd_film/highlights.py movies review
+python bsd_film/tex_review.py review
 ~~~
 
 The current review and source renders use 1920 × 1080 at 30 fps. On little-endian systems the renderer uses libyuv if available. PyAV handles the same conversion on other machines. For the faster review render, use **python bsd.py movies --width 1280 --step 2**. The timeline still uses 30 ticks per second. The caption and movie times are estimates for a recording. Edit timing.json after the voice track is recorded.
@@ -24,6 +25,14 @@ python bsd_film/opening.py proposal.pdf bsd_film/paper --strong strong.pdf
 
 The illustrations are sampled according to figures.json. Replace them in the same recording tab when the associated construction changes. Export that tab as a DOCX file with the title, byline and date before the spoken paragraphs. The edit script ignores image paragraphs, checks the number of beats and writes the clean reel, a review with English captions, excerpts and a scene index. The captions follow the text of that export. For a packaged cut, run **python bsd_sync.py recording.docx review** to compare a new export to the release manifest.
 
+## Typesetting
+
+All animation lettering passes through pdfLaTeX. The formulas use Computer Modern and the AMS blackboard bold symbols. Timeline dates, credits and instrument markings use the same renderer. The two paper covers retain their original typesetting. The camera, instruments and projected surfaces use Python and Cairo. The older ManimGL scenes are in bsd_manim.py.
+
+On the first render, typeset.py stores cropped, high-resolution masks under ~/.cache/bsd-film/tex. Set BSD_TEX_CACHE to use a different directory. Each full expression is typeset before assigning colors to its terms. Use display fractions for large equations and inline fractions for small labels. After changing an expression in instruments.formula, inspect the term boundaries at HD resolution.
+
+The recording copy uses inline symbols. edit.py keeps the two operands of a relation or binary operation together when breaking captions. The MP4 includes selectable player-rendered text. The last command builds BSD-Review.mkv with selectable bitmap captions typeset by pdfLaTeX. Use a player with PGS support, such as VLC, to view the exact type. Both review files carry the original video stream.
+
 ## From gallery to graph
 
 At 05:02 the camera crosses the gallery. Seven original paintings use the two real branches of cubics with three distinct real roots. The central canvas and live graph use the same map from mathematical coordinates to image pixels. The glowing pinpoints at (−2, 1), (0, 1) and (2, 1) can therefore stay put as the canvas disappears. Keep the roots and this map in sync in paintings.py, salon.py and curves.py.
@@ -33,6 +42,8 @@ The walls, paintings, frames and lighting are drawn locally. Set BSD_SALON_CACHE
 ## Reviewing a change
 
 Run `python bsd_film/check_layout.py` to sample 61 poses in each of the 56 beats. For faster checks on a single construction, use `python bsd_film/check_layout.py chord --samples 121`. The report gives the zero-based paragraph index and the time within the paragraph, from 0 to 1. It covers labels drawn with the math typesetter. Inspect lettering on the physical props separately. It flags measured boxes less than four pixels apart or inside a 22-pixel margin on the HD canvas. Faint text and exact duplicates during a dissolve are excluded. Check the footage as well, especially where a curve passes close to a coordinate.
+
+Run `python bsd_film/check_spacing.py` to check the gap between headings and plotted objects at 16 specific moments. It draws the scene with the lettering suppressed, then measures the nearest artwork under each formula. Underlines and other intentional marks need visual review.
 
 For a visual continuity check, follow the point (3, −4) from its construction as 2P + Q to the grid address (2, 1). Modulo 5 it coincides with (−2, 1), and modulo 7 the two points separate. Both finite grids include one extra point at infinity in their counts. In the comparison of zeros the two graphs use equal units. The rulers compare each height with its own value at half the horizontal displacement.
 

@@ -1,5 +1,4 @@
 av==19.1.0
 cairocffi==1.7.1
-matplotlib==3.11.2
 numpy>=1.26
 Pillow>=10.4

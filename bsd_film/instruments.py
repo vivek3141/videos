@@ -166,3 +166,18 @@ def bezel(c,center,r):
     c.set_line_width(4)
     c.arc(x,y,r-14,-2.73,-2.01)
     c.stroke()
+
+
+def formula(c, source, xy, size, cuts, colors, opacities):
+    """Color successive terms of *one* complete LaTeX setting.
+
+    Vertical cuts in the spaces between terms are measured relative to
+    the center. All terms retain TeX's original kerning and baseline.
+    """
+    from ink import clip, tex
+    x,y=xy
+    widths=[-960,*cuts,960]
+    for lo,hi,col,a in zip(widths[:-1],widths[1:],colors,opacities,strict=True):
+        if a>0:
+            with clip(c,x+lo,y-240,hi-lo,480):
+                tex(c,source,xy,size,col,a)
