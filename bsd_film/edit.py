@@ -28,6 +28,38 @@ def weight(words):
                + .55*(w[-1] in '?.!') for w in words)
 
 
+# Prefer a clause boundary to splitting a number, name or noun phrase.
+# All cue text comes from the recording copy. Only line and cue breaks move.
+ATTACHED = set("a an the this these those our my your its by of it’s to for at or and in into".split())
+PHRASES = {
+    "birch and", "and swinnerton-dyer", "swinnerton-dyer conjecture",
+    "rational point", "rational points", "rational number", "rational numbers",
+    "elliptic curve", "elliptic curves", "group law", "finite group",
+    "prime number", "point at", "at infinity", "order of", "of vanishing",
+    "s equals", "s minus", "minus 1", "plus 1", "sub p", "modulo p",
+    "integer multiples", "x coordinate", "y coordinate", "partial sums",
+    "taylor series", "analytic continuation", "unit circle", "negative 1",
+    "negative 2", "nonzero coefficient", "infinitely many", "finitely many",
+    "independent points", "independent directions", "right hand", "left hand",
+    "good primes", "bad primes", "third point", "third intersection",
+}
+
+
+def break_cost(words, i):
+    if i == len(words):
+        return 0
+    prev, nxt = words[i-1].lower(), words[i].lower().rstrip(".,!?")
+    if prev[-1] in ".,!?":
+        return 0
+    if prev + " " + nxt in PHRASES or prev in {"sub", "negative", "modulo"}:
+        return 9
+    if prev in ATTACHED:
+        return 5
+    if prev in {"plus", "minus", "over", "equals", "times", "divided", "that", "as", "with"}:
+        return 2.5
+    return 0
+
+
 def partition(words):
     """Minimize orphaned words, overlong cues and breaks in number pairs."""
     best = {len(words): (0, [])}
@@ -46,14 +78,17 @@ def partition(words):
                 a,b=' '.join(chunk[:k]),' '.join(chunk[k:])
                 if len(a)>44 or len(b)>44 or a.count('(')!=a.count(')'):
                     continue
-                cuts.append((abs(len(a)-len(b))*.12 - 1.6*(a[-1] in ',.!?'), a+'\n'+b))
+                line_cost = (abs(len(a)-len(b))*.10 - 1.8*(a[-1] in ',.!?')
+                             + break_cost(chunk,k))
+                cuts.append((line_cost, a+'\n'+b))
             if not cuts:
                 continue
             split_cost, text = min(cuts)
             w = weight(chunk)
             penalty = (.13*(w-11.4)**2 + 1.3*max(0,6-w)**2
                        + (0 if text[-1] in '.!?' else 2 if text[-1]==',' else 4)
-                       + split_cost)
+                       + 5.0*sum(word[-1] in '.!?' for word in chunk[:-1])
+                       + 1.6*break_cost(words,j) + split_cost)
             choices.append((best[j][0]+penalty,[(text,w)]+best[j][1]))
         if choices:
             best[i] = min(choices)

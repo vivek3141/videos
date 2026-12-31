@@ -40,174 +40,280 @@ def carry(c, p, q, bend, t, color=WHITE, a=1, r=10):
         dot(c, orbit(p,q,bend,t), color, r, a)
 
 
+
+# The chart, the abstraction beside it, and a common baseline for comparing
+# results. Keep these anchors even when the labels change their lengths.
+LEFT, RIGHT, BASELINE = 520, 1450, 953
+O, O_TEX = (139, 211), r'\mathcal{O}'
+
+
+def ribbon(c,p,q,bend,t,col,a=1,r=10):
+    """A copy travelling between representations has one visible trajectory."""
+    if 0<t<1 and a>0:
+        path(c,[orbit(p,q,bend,i/46) for i in range(47)],
+             col,2.4,a*.44*sin(pi*t),t)
+        carry(c,p,q,bend,t,col,a,r)
+
+
+def nudge(c,pt,col,t,a=1):
+    if 0<t<1:
+        ring(c,pt,23+5*sin(pi*t),col,3.3,a*sin(pi*t))
+
+
+def front(c,pts,v,col,w=4,a=1):
+    if v<=0 or a<=0:
+        return
+    path(c,pts,col,w,a,v)
+    if v<1:
+        j=v*(len(pts)-1)
+        dot(c,lerp(pts[int(j)],pts[int(j)+1],j-int(j)),col,w*.95,a)
+
+
+def arch(c,p,q,h,v,col,alpha):
+    if v<=0 or alpha<=0:
+        return
+    skip=min(.13,11/hypot(q[0]-p[0],q[1]-p[1]))
+    pts=[orbit(p,q,h,skip+(1-2*skip)*v*j/30) for j in range(31)]
+    path(c,pts,col,4,alpha)
+    arrow(c,pts[-6],pts[-1],col,4,alpha*ease(v,.56,.91),21)
+    if v<1:
+        dot(c,pts[-1],col,7,alpha*(1-v*.8))
+
+
+def anchored(c,x,y,expr,answer,col,a,reveal):
+    """Reserve the complete width before appending the answer."""
+    h=57
+    lw=tex(c,expr,(0,0),h,WHITE,0)[0]
+    rw=tex(c,answer,(0,0),h,col,0)[0]
+    start=x-(lw+rw+87)/2
+    tex(c,expr,(start,y),h,WHITE,a,'left')
+    tex(c,'=',(start+lw+43,y),h,WHITE,a*reveal)
+    tex(c,answer,(start+lw+87,y),h,col,a*reveal,'left')
+
+
 @dataclass(frozen=True)
 class Chart:
     formula: str
     A: int
-    B: int
+    B: float
     roots: tuple
     origin: tuple
     sx: float
     sy: float
 
     def __call__(self, point):
-        x,y = point
-        return self.origin[0] + x*self.sx, self.origin[1] - y*self.sy
+        x,y=point
+        return self.origin[0]+x*self.sx,self.origin[1]-y*self.sy
 
-    @lru_cache(None)
+    @lru_cache(8)
     def branches(self):
-        ends = self.roots + ((1000-self.origin[0])/self.sx,)
-        curves = []
-        for left,right in zip(ends[::2], ends[1::2]):
-            # Quadratic spacing at the vertical tangent(s) keeps them smooth.
-            upper,lower = [],[]
-            for j in range(151):
-                x = mix(left,right,(1-cos(pi*j/150))/2)
-                y = sqrt(max(0,x**3 + self.A*x + self.B))
+        ends=self.roots+((980-self.origin[0])/self.sx,)
+        curves=[]
+        for left,right in zip(ends[::2],ends[1::2]):
+            upper,lower=[],[]
+            for j in range(145):
+                x=mix(left,right,(1-cos(pi*j/144))/2)
+                y=sqrt(max(0,x**3+self.A*x+self.B))
                 upper.append(self((x,y)))
                 lower.append(self((x,-y)))
             curves.append(upper[::-1]+lower[1:])
         return curves
 
-    def show(self, c, progress=1, a=1):
+    def show(self,c,progress=1,a=1,title=True):
         if a<=0:
             return
-        tex(c,self.formula,(530,86),56,WHITE,a)
-        ox,oy = self.origin
-        with clip(c,75,157,907,767):
-            line(c,(75,oy),(982,oy),FAINT,2,a)
-            line(c,(ox,157),(ox,924),FAINT,2,a)
-            for k in range(-9,10):
-                x,y = self((k,k))
-                if k and 75<x<982:
-                    line(c,(x,oy-8),(x,oy+8),FAINT,2,a)
-                if k and 157<y<924:
-                    line(c,(ox-8,y),(ox+8,y),FAINT,2,a)
+        if title:
+            tex(c,self.formula,(LEFT,91),59,BLUE,a)
+        ox,oy=self.origin
+        with clip(c,71,153,902,744):
+            k=a*ease(progress,0,.35)
+            arrow(c,(71,oy),(971,oy),FAINT,2.7,k,14)
+            arrow(c,(ox,896),(ox,154),FAINT,2.7,k,14)
+            for j in range(-9,10):
+                x,y=self((j,j))
+                if j and 79<x<956:
+                    line(c,(x,oy-7),(x,oy+7),GREY,2,k*.56)
+                if j and 172<y<885:
+                    line(c,(ox-7,y),(ox+7,y),GREY,2,k*.56)
             for branch in self.branches():
-                path(c, branch, BLUE, 6, a, progress)
+                front(c,branch,progress,BLUE,6.2,a)
 
-    def sum(self, c, p, q, result, t, color=GREEN, a=1):
-        """Grow a chord from P through Q, then reflect the true intersection."""
-        if not (0<t<1) or not a:
+    def sum(self,c,p,q,result,t,color=GREEN,a=1):
+        """The third point appears only when the growing line reaches it."""
+        if not (0<t<1) or a<=0:
             return
-        x,y = p
-        m = ((q[1]-y)/(q[0]-x) if p!=q
-             else (3*x*x+self.A)/(2*y))
-        arrive = self(result)
-        third = self((result[0],-result[1]))
-        vx = lambda r: self((r, y+m*(r-x)))
-        grow = ease(t,0,.47)
-        full = a*(1-ease(t,.82,1))
-        with clip(c,75,157,907,767):
-            p1 = lerp(self(p),vx((75-self.origin[0])/self.sx),grow)
-            p2 = lerp(self(p),vx((982-self.origin[0])/self.sx),grow)
-            line(c,p1,p2,WHITE,3.7,full*.91)
-            rise = ease(t,.49,.85)
+        x,y=p
+        m=(q[1]-y)/(q[0]-x) if p!=q else (3*x*x+self.A)/(2*y)
+        arrive=self(result)
+        third=self((result[0],-result[1]))
+        vx=lambda r:self((r,y+m*(r-x)))
+        # Grow to include the three relevant abscissae, leaving breathing
+        # room at the ends of the line even for horizontal chords.
+        left,right=min(x,q[0],result[0]),max(x,q[0],result[0])
+        pad=94/hypot(self.sx,m*self.sy)
+        grow=ease(t,0,.407)
+        full=a*(1-ease(t,.78,1))
+        with clip(c,71,153,902,744):
+            start,end=lerp(self(p),vx(left-pad),grow),lerp(self(p),vx(right+pad),grow)
+            line(c,start,end,WHITE,3.65,full*.9)
+            if grow<1:
+                dot(c,end,WHITE,5.5,full)
+                dot(c,start,WHITE,5.5,full)
+            rise=ease(t,.458,.817)
+            nudge(c,third,color,ease(t,.332,.619),a)
             if rise>0:
-                line(c,third,lerp(third,arrive,rise),color,3,full,[9,9])
-                ring(c,third,10,color,3,full)
-            dot(c,lerp(third,arrive,rise),color,12,
-                a*gate(t,.36,.46,.84,.99))
-        pulse(c,arrive,ease(t,.8,1),color,a)
+                line(c,third,lerp(third,arrive,rise),color,3.3,full,[8,7])
+                ring(c,third,11,color,3,full)
+                if rise>.15:
+                    x0=self((result[0],0))
+                    line(c,offset(x0,-13,0),offset(x0,13,0),color,4,full*.86)
+            dot(c,lerp(third,arrive,rise),color,12,a*gate(t,.354,.42,.855,1))
+        pulse(c,arrive,ease(t,.79,1),color,a)
 
 
-E0 = Chart(r"y^2=x^3-x",-1,0,(-1,0,1),(498,540),245,253)
-E1 = Chart(r"y^2=x^3-x+1",-1,1,(-1.324717957244746,),(395,540),165,63)
-E2 = Chart(r"y^2=x^3-4x+1",-4,1,(-2.114907541476756,.2541016883650524,1.860805853111703),
-           (421,540),124,46)
-O = (148,218)
-O_TEX = r"\mathcal{O}"
+E0=Chart(r"y^2=x^3-x",-1,0,(-1,0,1),(493,525),241,246)
+E1=Chart(r"y^2=x^3-x+1",-1,1,(-1.324717957244746,),(395,525),165,64)
+E2=Chart(r"y^2=x^3-4x+1",-4,1,(-2.114907541476756,.2541016883650524,1.860805853111703),
+         (420,525),122,46)
 
 
 def infinity(c,a,hot=0):
-    if not a:
-        return
-    ring(c,O,11+hot*3,WHITE,4,a)
-    tex(c,O_TEX,offset(O,0,53),47,WHITE,a)
-
-
-def twice(c,p,u,a):
-    # A vertical tangent touches the root twice. The other intersection is O.
     if a>0:
-        for sign in [-1,1]:
-            q = offset(p,0,sign*350*ease(u,0,.51))
-            if u>0:
-                arrow(c,p,q,WHITE,3,a,16)
-        if u>.45:
-            carry(c,offset(p,0,-350),O,-34,ease(u,.45,.93),WHITE,a)
-        pulse(c,O,ease(u,.9,1),WHITE,a)
+        ring(c,O,12+hot*3,WHITE,4,a)
+        tex(c,O_TEX,offset(O,0,52),47,WHITE,a)
 
 
-def cycle(c,u,a):
-    left,right = (1246,530),(1694,530)
+def twice(c,p,u,a,col):
     if a<=0:
         return
-    for idx,(p,q,color,name) in enumerate([(left,right,WHITE,O_TEX),
-                                          (right,left,GOLD,"T")]):
-        dot(c,p,color,13,a)
-        tex(c,name,offset(p,-60 if idx==0 else 60,0),53,color,a)
-        k = ease(u,.1+.43*idx,.44+.43*idx)
-        if k:
-            pts = [orbit(p,q,145,.04+.92*j/48) for j in range(49)]
-            path(c,pts,GOLD,4,.74*a,k)
-            if k>.97:
-                arrow(c,pts[-4],pts[-1],GOLD,4,a,22)
-            tex(c,"+T",(1470,333+394*idx),48,GOLD,a*k)
-    for j in range(4):
-        t=ease(u,.09+j*.43,.48+j*.43)
-        p,q = (left,right) if j%2==0 else (right,left)
-        carry(c,p,q,145,t,GOLD,a,13)
-        pulse(c,q,ease(u,.43+j*.43,.61+j*.43),GOLD,a)
+    for sign in [-1,1]:
+        q=offset(p,0,sign*334*ease(u,0,.51))
+        if u>0:
+            arrow(c,p,q,col,3.8,a,17)
+    ribbon(c,offset(p,0,-334),O,-22,ease(u,.45,.93),col,a)
+    pulse(c,O,ease(u,.89,1),col,a)
+
+
+def cycle(c,z,tpoint):
+    """The two legs of a single orbit connect the identity and T."""
+    left,right=(RIGHT-231,527),(RIGHT+231,527)
+    a=gate(z,.633,.706,1.028,1.155)
+    if not a:
+        return
+    # The present point is O after two additions. Start by returning to T.
+    for j,(p,q,col,s) in enumerate([(left,right,WHITE,O_TEX),(right,left,GOLD,'T')]):
+        dot(c,p,col,13,a)
+        tex(c,s,offset(p,-63 if not j else 63,0),53,col,a)
+        v=ease(z,.678+.101*j,.761+.097*j)
+        arch(c,p,q,136,v,GOLD,a*.83)
+        tex(c,'+T',(RIGHT,345+364*j),48,GOLD,a*v)
+    for j,start in enumerate((.678,.779,.877,.964)):
+        end=start+(.091 if j<2 else .077)
+        p,q=(left,right) if not j%2 else (right,left)
+        u=ease(z,start,end)
+        carry(c,p,q,136,u,GOLD,a,14)
+        k=ease(z,end-.024,end+.054)
+        pulse(c,q,k,GOLD,a)
+        pulse(c,tpoint if not j%2 else O,k,GOLD,a)
+        label_alpha=gate(z,start+.022,end-.008,end+.02,end+.044)
+        tex(c,str(j+3)+r'T='+(O_TEX if j%2 else 'T'),
+            (RIGHT,854),52,WHITE,a*label_alpha)
 
 
 def finite(c,z):
-    a=gate(z,0,.12,1.87,2)
-    tpoint = E0((1,0))
-    E0.show(c,ease(z,0,.2),a)
-    ta=gate(z,.13,.21,1.87,2)
-    oa=gate(z,.41,.52,1.87,2)
-    pulse(c,tpoint,ease(z,.21,.27),GOLD)
-    twice(c,tpoint,ease(z,.27,.52),gate(z,.25,.31,.54,.64))
+    E0.show(c,ease(z,.0,.163))
+    tpoint=E0((1,0))
+    ta=ease(z,.185,.278)
+    oa=ease(z,.564,.644)
+    pulse(c,tpoint,ease(z,.252,.331),GOLD)
+    # Only T stays put under reflection. Approach it from two actual
+    # branches, joined at all times by a vertical mirror line.
+    u=ease(z,.361,.542)
+    k=gate(z,.309,.363,.495,.553)
+    x=1+.373*(1-u)**2
+    y=sqrt(max(0,x**3-x))
+    p,q=E0((x,y)),E0((x,-y))
+    line(c,p,q,GREY,3,.77*k,[7,7])
+    line(c,offset(tpoint,-168,0),offset(tpoint,164,0),GOLD,4,k*.51)
+    for location,col in [(p,BLUE),(q,PINK)]:
+        dot(c,location,col,11,k)
+    tex(c,"T=(1,0)",(RIGHT,mix(518,326,ease(z,.28,.382))),64,GOLD,gate(z,.181,.274,.548,.607))
+    tex(c,"-T=(1,0)",(RIGHT,699),59,PINK,gate(z,.326,.404,.459,.502))
+    line(c,(RIGHT-199,512),(RIGHT+199,512),FAINT,2.5,gate(z,.286,.361,.447,.513),[7,8])
+    arrow(c,(RIGHT+113,397),(RIGHT+113,397+231*ease(z,.315,.42)),PINK,3,gate(z,.309,.353,.446,.513))
+    tex(c,"-T=T",(RIGHT,699),59,PINK,gate(z,.509,.535,.564,.615))
+    twice(c,tpoint,ease(z,.531,.676),gate(z,.519,.558,.681,.735),WHITE)
     infinity(c,oa)
     dot(c,tpoint,GOLD,13,ta)
-    tex(c,"T",offset(tpoint,-53,-56),48,GOLD,ta)
-    tex(c,"T=(1,0)",(1470,526),63,GOLD,gate(z,.16,.25,.45,.54))
-    tex(c,r"T+T=\mathcal{O}",(1470,176),59,WHITE,gate(z,.4,.51,1,1.12))
-    cycle(c,(z-.53)*3.75,gate(z,.53,.62,1,1.12))
+    tex(c,'T',offset(tpoint,-55,-52),49,GOLD,ta)
+    tex(c,r'T+T=\mathcal{O}',(RIGHT,167),60,WHITE,gate(z,.569,.648,1.059,1.149))
+    cycle(c,z,tpoint)
     if z<1:
         return
-    # The colored markers are the whole point set in this example.
-    items=[(O,WHITE,O_TEX), (E0((-1,0)),PINK,"(-1,0)"),
-           (E0((0,0)),TEAL,"(0,0)"),(tpoint,GOLD,"(1,0)")]
-    right=(1725,513)
-    for j,(p,col,name) in enumerate(items):
+    # Keep each of the four inputs as a distinct object after doubling.
+    # The common output is a single copy of O.
+    items=[(O,WHITE,O_TEX), (E0((-1,0)),PINK,'(-1,0)'),
+           (E0((0,0)),TEAL,'(0,0)'),(tpoint,GOLD,'(1,0)')]
+    right=(1711,524)
+    a=1-ease(z,1.899,2)
+    for j,(p,col,s) in enumerate(items):
+        start=(1.426,1.36,1.282,1.125)[j]
+        v=ease(z,start,start+.126)
         if j in (1,2):
-            show=gate(z,1.02+j*.051,1.13+j*.051,1.87,2)
-            twice(c,p,ease(z,1.28+j*.032,1.52+j*.032),
-                  gate(z,1.27,1.37,1.6,1.7))
-            dot(c,p,col,12,show)
-        if j==3:
-            twice(c,p,ease(z,1.38,1.62),gate(z,1.34,1.42,1.6,1.7))
-            dot(c,p,col,13,a)
-        start=1.08+.044*j
-        v=ease(z,start,start+.17)
-        q=(1334,283+j*153)
-        carry(c,p,q,35,v,col,a)
-        if v>.9:
-            alpha=ease(v,.90,1)*a
-            dot(c,q,col,11,alpha)
-            tex(c,name,(1207,q[1]),47,col,alpha)
-        b = ease(z,1.4+.035*j,1.57+.035*j)
+            dot(c,p,col,13,ease(z,start-.025,start+.034))
+            pulse(c,p,ease(z,start-.01,start+.097),col)
+        if j:
+            when=1.481+.031*j
+            twice(c,p,ease(z,when,when+.171),gate(z,when-.017,when+.038,1.743,1.827),col)
+        q=(1334,289+j*157)
+        ribbon(c,p,q,(-1)**(j+1)*54,v,col,a)
+        alpha=ease(v,.82,1)*a
+        b=ease(z,1.499+.036*j,1.663+.036*j)
         if b:
-            end = lerp(q,right,b)
-            line(c,q,end,col,3,.62*a)
+            dest=lerp(q,right,b)
+            line(c,q,dest,col,3.4,.64*a)
             carry(c,q,right,0,b,col,a,11)
-            pulse(c,right,ease(z,1.56+j*.035,1.66+j*.035),col,a)
-    tex(c,r"\times\,2",(1512,250),53,WHITE,ease(z,1.32,1.45)*a)
-    b=ease(z,1.5,1.58)*a
-    dot(c,right,WHITE,12,b)
-    tex(c,O_TEX,(1789,513),53,WHITE,b)
+            pulse(c,right,ease(z,1.63+j*.036,1.723+j*.036),col,a)
+        dot(c,q,col,11,alpha)
+        tex(c,s,(1272,q[1]),49,col,alpha,'right')
+        tick=ease(z,1.725+.036*j,1.834+.036*j)
+        nudge(c,q,col,tick,a)
+        nudge(c,p,col,tick,a)
+    tex(c,r'\times\,2',(1535,218),55,WHITE,ease(z,1.373,1.5)*a)
+    b=ease(z,1.583,1.665)*a
+    ring(c,right,13,WHITE,4,b)
+    tex(c,O_TEX,(1781,524),53,WHITE,b)
 
+
+def shift_curve(c,u):
+    """Follow the actual family y²=x³−x+B while the y intercept changes."""
+    from math import acos,acosh,cosh
+    s=3*sqrt(3)*u/2
+    k=2/sqrt(3)
+    if s<1:
+        roots=tuple(sorted(k*cos((acos(-s)+j*2*pi)/3) for j in range(3)))
+    else:
+        roots=(-k*cosh(acosh(s)/3),)
+    chart=Chart('',-1,u,roots,lerp(E0.origin,E1.origin,u),
+                mix(E0.sx,E1.sx,u),mix(E0.sy,E1.sy,u))
+    chart.show(c,title=False)
+    a=1-ease(u,.76,1)
+    d=(tex(c,E1.formula,(0,0),59,BLUE,0)[0]-tex(c,E0.formula,(0,0),59,BLUE,0)[0])/2
+    if u<.672:
+        tex(c,E0.formula,(LEFT-d*ease(u,0,.672),91),59,BLUE)
+    else:
+        # Wipe the +1 into the newly opened slot in the very same baseline.
+        with clip(c,165,38,459+111*ease(u,.672,1),105):
+            tex(c,E1.formula,(LEFT,91),59,BLUE)
+    # Move the two simple roots up the cross-section at x=1.
+    for sign in (-1,1):
+        p=chart((1,sign*sqrt(u)))
+        line(c,chart((1,0)),p,GREY,2.6,a,[6,7])
+        dot(c,p,GOLD,13,a if sign<0 else 1)
+    for root,col in ((-1,PINK),(0,TEAL)):
+        dot(c,E0((root,0)),col,13,1-ease(u,0,.05))
+    infinity(c,1-ease(u,0,.13))
+    tex(c,'T',offset(E0((1,0)),-55,-52),49,GOLD,1-ease(u,0,.064))
 
 
 # Recover the integer labeling by following each of the initial additions.
@@ -225,115 +331,143 @@ def position(n):
 
 
 def index(n):
-    return 1450+n*84,540
+    return RIGHT+n*84,525
 
 
-def integer_line(c, v, alpha):
+def integer_line(c,v,alpha):
     middle=index(0)
     for k in [-1,1]:
-        arrow(c,middle,lerp(middle,index(k*4.88),v),GREY,2.7,alpha,17)
+        arrow(c,middle,lerp(middle,index(k*4.82),v),GREY,3,alpha,17)
 
 
-def arch(c,p,q,h,v,col,alpha):
-    if v<=0 or alpha<=0:
-        return
-    pts=[orbit(p,q,h,.07+.86*v*j/30) for j in range(31)]
-    path(c,pts,col,4,alpha)
-    if v>.93:
-        arrow(c,pts[-6],pts[-1],col,4,alpha,20)
-    if v<1:
-        dot(c,pts[-1],col,7,alpha)
+def mult(n,s='P'):
+    return (('-' if n<0 else '')+('' if abs(n)==1 else str(abs(n)))+s) if n else O_TEX
+
+
+def table(c,z,a):
+    for n,begin in enumerate((2.126,2.389,2.518,2.66),1):
+        if n>1:
+            u=ease(z,begin-.114,begin+.043)
+            E1.sum(c,POWERS[n-1],POWERS[1],POWERS[n],u,GOLD)
+            nudge(c,position(n-1),GOLD,ease(u,0,.613))
+            if n>2:
+                nudge(c,position(1),GOLD,ease(u,0,.613))
+        appear=ease(z,begin,begin+.063)*a
+        color=GOLD if n==1 else WHITE
+        y=243+n*123
+        tex(c,mult(n),(RIGHT-64,y),55,color,appear,'right')
+        tex(c,'=',(RIGHT-8,y),55,color,appear)
+        tex(c,COORDS[n],(RIGHT+53,y),55,color,appear,'left')
+        pulse(c,position(n),ease(z,begin+.015,begin+.136),GOLD,a)
+        # Once the initial family is visible, review the four pairings
+        # without any of the labels or equations shifting sideways.
+        focus=ease(z,2.755+.042*n,2.834+.042*n)
+        if 0<focus<1:
+            dot(c,(RIGHT-194,y),GOLD,7,sin(pi*focus))
+            nudge(c,position(n),GOLD,focus,a)
 
 
 def one(c,z):
-    a=gate(z,2,2.1,5.85,6)
-    E1.show(c,ease(z,2,2.16),a)
-    if z<3.12:
-        for n in range(1,5):
-            start=2.14+(n-1)*.223
-            if n>1:
-                E1.sum(c,POWERS[n-1],POWERS[1],POWERS[n],
-                       ease(z,start-.133,start+.078),GOLD)
-            fade=gate(z,start,start+.092,2.952,3.085)
-            text = ("P" if n==1 else f"{n}P")+"="+COORDS[n]
-            tex(c,text,(1460,194+n*137),56,GOLD if n==1 else WHITE,fade)
-            pulse(c,position(n),ease(z,start+.027,start+.18),GOLD)
-    # Keep the geometric computation and its integer counterpart in view.
-    demonstration=gate(z,4.09,4.23,4.69,4.84)
-    evens=gate(z,5.01,5.17,5.62,5.85)
-    if demonstration:
-        E1.sum(c,POWERS[2],POWERS[1],POWERS[3],ease(z,4.27,4.66))
+    a=1-ease(z,5.939,6)
+    if z<2.116:
+        shift_curve(c,ease(z,2,2.116))
+    else:
+        E1.show(c)
+    if z<3.049:
+        table(c,z,1-ease(z,2.974,3.049))
+    demo=gate(z,4.092,4.19,4.588,4.704)
+    evens=gate(z,5.035,5.171,5.621,5.762)
+    if demo:
+        # The tangent in the previous scene and the new chord share the
+        # same reflection mechanism. Here we show the two addends first.
         for n in [2,1]:
-            pulse(c,position(n),ease(z,4.06+.1*(2-n),4.27+.1*(2-n)),GOLD)
-        arch(c,index(0),index(2),91,ease(z,4.11,4.32),GOLD,demonstration)
-        arch(c,index(2),index(3),65,ease(z,4.32,4.56),GREEN,demonstration)
-    infinity(c,gate(z,3.04,3.13,5.85,6))
-    integer_line(c,ease(z,3.02,3.22),a)
+            k=ease(z,4.031+.055*(2-n),4.197+.055*(2-n))
+            for where in (position,index):
+                nudge(c,where(n),GOLD,k)
+        E1.sum(c,POWERS[2],POWERS[1],POWERS[3],ease(z,4.184,4.41))
+        arch(c,index(0),index(2),96,ease(z,4.284,4.417),GOLD,demo)
+        arch(c,index(2),index(3),63,ease(z,4.417,4.525),GREEN,demo)
+    infinity(c,gate(z,3.016,3.091,5.939,6))
+    integer_line(c,ease(z,3.068,3.235),a)
     for n in [0,1,2,3,4,-1,-2,-3,-4]:
         j=abs(n)
-        k=position(n)
-        q=index(n)
+        p,q=position(n),index(n)
         if n>=0:
-            strength=gate(z,2.145+(j-1)*.223,2.225+(j-1)*.223,5.85,6)
-            start=3.04+.077*j
+            start=(3.094,3.239,3.324,3.411,3.491)[j]
+            begin=(3.024,2.117,2.392,2.519,2.661)[j]
+            strength=ease(z,begin,begin+.04)*a
         else:
-            start=3.56+.062*(j-1)
-            v=ease(z,start-.1,start+.02)
+            start=3.625+.042*(j-1)
+            # Negative indices visibly originate at the reflection, not at O.
             src=position(j)
-            line(c,src,lerp(src,k,v),GOLD,2.5,gate(z,start-.1,start-.05,start+.05,start+.15)*.6,[7,9])
+            v=ease(z,start-.103,start+.006)
+            line(c,src,lerp(src,p,v),GOLD,2.5,.75*gate(z,start-.105,start-.051,start+.015,start+.11),[7,8])
             if 0<v<1:
-                dot(c,lerp(src,k,v),GOLD,9)
-            strength=gate(z,start-.02,start+.025,5.85,6)
-        v=ease(z,start,start+.138)
-        # Point colors persist as copies cross the gap.
-        col=WHITE if n==0 else GOLD
-        if n==3 and 4.55<z<4.85:
-            col=GREEN
-        hot=gate(z,4.538,4.603,4.69,4.84) if n==3 else 0
+                dot(c,lerp(src,p,v),GOLD,9)
+            strength=ease(z,start-.009,start+.025)*a
+        v=ease(z,start,start+.118)
+        hot=gate(z,4.338,4.402,4.592,4.702) if n==3 else 0
         if n not in [0,1,2,3]:
-            strength*=1-.84*demonstration
+            strength*=1-.85*demo
         if n%2:
-            strength*=1-.83*evens
+            strength*=1-.824*evens
+        col=WHITE if n==0 else GOLD
+        neg=gate(z,3.578,3.644,3.821,3.919) if n<0 else 0
         if n:
-            dot(c,k,col,11+4*hot,strength)
-            name = ("-" if n<0 else "")+("" if j==1 else str(j))+"P"
-            text_alpha=strength*(1-.9*gate(z,3.9,4.09,4.64,4.77)
-                                if n not in [1,2,3] else 1)
-            tex(c,name,offset(k,*TAG[n]),45,col,text_alpha)
-        carry(c,k,q,(-1 if n<0 else 1)*(78+j*15),v,col,a)
-        if v>.88:
-            f=ease(v,.88,1)*(strength if n else a)
-            dot(c,q,col,10+hot*4,f)
+            dot(c,p,col,12,strength)
+            dot(c,p,TEAL,12,strength*neg,False)
+            dot(c,p,GREEN,14,hot)
+            tex(c,mult(n),offset(p,*TAG[n]),44,col,strength)
+        ribbon(c,p,q,(-1 if n<0 else 1)*(73+j*13),v,col,a)
+        if v>.86:
+            f=ease(v,.86,1)*strength
+            dot(c,q,col,11,f)
+            dot(c,q,TEAL,11,neg*f,False)
+            dot(c,q,GREEN,14,hot*ease(z,4.457,4.516))
             tex(c,str(n),offset(q,0,61),43,col,f)
-            pulse(c,q,ease(z,start+.126,start+.235),col,a)
+            pulse(c,q,ease(z,start+.104,start+.185),col,a)
+            nudge(c,p,col,ease(z,start-.031,start+.124),a)
+        if z<4.1:
+            # Show the integer meaning of the current point as it lands.
+            if n in (0,1,2,3,-1):
+                until={0:3.274,1:3.355,2:3.439,3:3.594,-1:3.897}[n]
+                f=gate(z,start+.044,start+.072,until-.026,until)
+                tex(c,mult(n)+r'\longleftrightarrow '+str(n),(RIGHT,818),54,col,f)
+        if z>=5 and n%2:
+            f=gate(z,5.277,5.389,5.472,5.546)
+            ring(c,q,18,PINK,3.4,f)
+            ring(c,p,18,PINK,3.4,f)
     if z<3:
         return
-    tex(c,r"\mathbb{Z}",(1450,220),73,WHITE,gate(z,3.15,3.35,3.97,4.1))
-    if demonstration:
-        tex(c,"2+1",(1450,236),60,WHITE,demonstration*(1-ease(z,4.49,4.57)))
-        tex(c,"2P+P",(518,982),57,WHITE,demonstration*(1-ease(z,4.49,4.57)))
-        tex(c,"2+1=3",(1450,236),60,GREEN,demonstration*ease(z,4.54,4.61))
-        tex(c,"2P+P=3P",(518,982),57,GREEN,demonstration*ease(z,4.54,4.61))
-        pulse(c,index(3),ease(z,4.54,4.72),GREEN)
-    iso=gate(z,4.65,4.81,5.04,5.16)
-    tex(c,r"E(\mathbb{Q})\cong\mathbb{Z}",(1450,860),59,WHITE,iso)
-    # The same scan touches both members of each pair simultaneously.
+    tex(c,r'\mathbb{Z}',(RIGHT,228),72,WHITE,gate(z,3.19,3.32,3.964,4.055))
+    if demo:
+        anchored(c,LEFT,BASELINE,'2P+P','3P',GREEN,demo,ease(z,4.334,4.413))
+        anchored(c,RIGHT,BASELINE,'2+1','3',GREEN,demo,ease(z,4.451,4.53))
+        tex(c,r'\longleftrightarrow',(975,BASELINE),56,TEAL,demo*ease(z,4.507,4.578))
+        pulse(c,index(3),ease(z,4.484,4.625),GREEN)
+    iso=gate(z,4.691,4.802,5.008,5.102)
+    tex(c,r'E(\mathbb{Q})\cong\mathbb{Z}',(RIGHT,840),64,WHITE,iso)
+    # A scan in integer order illuminates pairs simultaneously, including O.
     for n in range(-4,5):
-        v=ease(z,4.65+.036*(n+4),4.79+.036*(n+4))
-        pulse(c,position(n),v,TEAL)
-        pulse(c,index(n),v,TEAL)
+        v=ease(z,4.576+.034*(n+4),4.712+.034*(n+4))
+        nudge(c,position(n),TEAL,v)
+        nudge(c,index(n),TEAL,v)
     if z<5:
         return
     for k in [-1,1]:
         for j in range(2):
-            v=ease(z,5.09+j*.13,5.26+j*.13)
+            v=ease(z,5.061+j*.096,5.191+j*.096)
             arch(c,index(2*j*k),index(2*(j+1)*k),91*k,v,GOLD,evens)
-            pulse(c,index(2*(j+1)*k),ease(z,5.236+j*.13,5.338+j*.13),GOLD,a)
-    for j in [-3,-1,1,3]:
-        ring(c,index(j),18,PINK,3,gate(z,5.36,5.46,5.6,5.76))
-    tex(c,r"2\mathbb{Z}",(1450,220),63,GOLD,evens)
-    tex(c,r"P+P=2P",(1450,850),54,WHITE,gate(z,5.41,5.54,5.64,5.75))
-    tex(c,r"\mathrm{rank}=1",(1450,850),57,GOLD,gate(z,5.69,5.8,5.87,6))
+            for where in (position,index):
+                pulse(c,where(2*(j+1)*k),ease(z,5.162+j*.096,5.273+j*.096),GOLD,a)
+    tex(c,r'2\mathbb{Z}',(RIGHT,216),61,GOLD,evens)
+    # Replace one jump of size 2 by two jumps of size 1.
+    v=gate(z,5.447,5.551,5.824,5.916)
+    for j in range(4):
+        arch(c,index(j),index(j+1),61,ease(z,5.452+.071*j,5.545+.071*j),TEAL,v)
+        nudge(c,position(j+1),TEAL,ease(z,5.511+.071*j,5.631+.071*j))
+    anchored(c,RIGHT,831,'P+P','2P',TEAL,gate(z,5.411,5.494,5.61,5.67),ease(z,5.548,5.608))
+    tex(c,r'\mathrm{rank}=1',(RIGHT,836),62,GOLD,gate(z,5.807,5.892,5.951,6))
 
 
 P,Q=(0,1),(2,1)
@@ -341,176 +475,249 @@ PP,PQ,PPQ=(4,7),(-2,-1),(3,-4)
 
 
 def lattice(c,z):
-    """Map the basis vectors onto a lattice, not onto Euclidean x and y."""
-    zoom=ease(z,8.01,8.18)
-    alpha=gate(z,6.22,6.37,9.045,9.16)
-    step=mix(108,132,zoom)
-    g=lambda m,n: (mix(1450,960,zoom)+step*m,540-step*n)
+    """The axis expands one component at a time, before both rows are copied."""
+    zoom=ease(z,8.034,8.165)
+    alpha=gate(z,6.152,6.298,9.099,9.212)
+    step=mix(107,136,zoom)
+    g=lambda m,n:(mix(RIGHT,960,zoom)+step*m,531-step*n)
     for sign in [-1,1]:
-        arrow(c,g(0,0),g(sign*3.78*ease(z,6.24,6.46),0),GOLD,3.8,alpha*.77,18)
-        v=gate(z,6.46,6.62,6.96,7.15)+ease(z,7.16,7.45)
-        arrow(c,g(0,0),g(0,sign*2.8*v),PINK,3.8,alpha*.77,18)
+        arrow(c,g(0,0),g(sign*3.78*ease(z,6.164,6.323),0),GOLD,3.8,alpha*.77,18)
+        v=gate(z,6.366,6.54,7,7.117)+ease(z,7.164,7.406)
+        arrow(c,g(0,0),g(0,sign*2.69*v),PINK,3.8,alpha*.77,18)
     for n in range(-2,3):
-        # The new rows are literal copies translated by a generator.
-        start={1:7.215,2:7.333,-1:7.404,-2:7.445,0:6.23}[n]
-        u=ease(z,start,start+.1)
-        from_n = n-(1 if n>0 else -1 if n<0 else 0)
+        start={1:7.204,2:7.297,-1:7.367,-2:7.416,0:6.207}[n]
+        u=ease(z,start,start+.096)
+        from_n=n-(1 if n>0 else -1 if n<0 else 0)
         if n:
-            line(c,g(-3.5,n),g(3.5,n),FAINT,2.5,u*alpha*.77)
+            line(c,g(-3.44,n),g(3.44,n),FAINT,2.7,u*alpha*.79)
         for m in range(-3,4):
             q=g(m,n)
             if n==0:
                 if m:
-                    line(c,g(m,-2.5),g(m,2.5),FAINT,2.5,alpha*.77*ease(z,7.44,7.56))
-                f=ease(z,6.23+.039*abs(m),6.36+.039*abs(m))
+                    line(c,g(m,-2.5),g(m,2.5),FAINT,2.7,alpha*.76*ease(z,7.405,7.499))
+                f=ease(z,6.159+.042*abs(m),6.252+.044*abs(m))
                 dot(c,q,GOLD if m else WHITE,10 if m else 13,alpha*f)
                 if m:
-                    tex(c,("-" if m<0 else "")+("" if abs(m)==1 else str(abs(m)))+"P",
-                        offset(q,0,55),41,GOLD,gate(z,6.29+.02*abs(m),6.47,7.15,7.245))
+                    tex(c,mult(m),offset(q,0,54),42,GOLD,gate(z,6.213+.023*abs(m),6.348,7.117,7.207))
+                    nudge(c,q,GOLD,ease(z,6.223+.033*abs(m),6.32+.04*abs(m)))
             elif m==0:
-                v=gate(z,6.43+.028*abs(n),6.62+.02*abs(n),6.96,7.15)
-                dot(c,q,PINK,10,alpha*max(u,v))
-                tex(c,("-" if n<0 else "")+("" if abs(n)==1 else str(abs(n)))+"Q",
-                    offset(q,64,0),41,PINK,v)
+                v=gate(z,6.388+.026*abs(n),6.507+.024*abs(n),7,7.117)
+                dot(c,q,PINK,11,alpha*max(u,v))
+                tex(c,mult(n,'Q'),offset(q,-65 if n<0 else 63,0),42,PINK,v)
             else:
-                dot(c,q,GREY,8,alpha*u*.8)
+                dot(c,q,GREY,8.5,alpha*u*.79)
             if n and 0<u<1:
-                line(c,g(m,from_n),g(m,mix(from_n,n,u)),PINK,3,1-u,[7,7])
-                dot(c,g(m,mix(from_n,n,u)),PINK,10)
-    ring(c,g(0,0),27,WHITE,3,gate(z,6.66,6.78,6.97,7.12))
+                dest=g(m,mix(from_n,n,u))
+                line(c,g(m,from_n),dest,PINK,3,1-u,[7,7])
+                dot(c,dest,PINK,11)
+            if n:
+                nudge(c,q,PINK,ease(z,start+.068,start+.127))
+        if n and 0<u<1:
+            tex(c,'+Q' if n>0 else '-Q',g(-3.58,from_n+(n-from_n)*.5),
+                40,PINK,sin(pi*u))
+    ring(c,g(0,0),27,WHITE,3,gate(z,6.653,6.748,7.021,7.115))
     return g
 
 
 def route(c,g,z,via_q,a):
-    """Compute 2P+Q on both sides in lockstep, first horizontally then vertically."""
+    """Compute 2P+Q in lockstep. Both orders visit the same final cell."""
     if a<=0:
         return
-    start = 7.697 if via_q else 7.522
-    points=[(0,0),(0,1),(1,1),(2,1)] if via_q else [(0,0),(1,0),(2,0),(2,1)]
-    hits = [Q,PQ,PPQ] if via_q else [P,PP,PPQ]
+    start=7.669 if via_q else 7.498
+    cells=[(0,0),(0,1),(1,1),(2,1)] if via_q else [(0,0),(1,0),(2,0),(2,1)]
+    hits=[Q,PQ,PPQ] if via_q else [P,PP,PPQ]
     for j in range(3):
-        p0,p1=g(*points[j]),g(*points[j+1])
+        p0,p1=g(*cells[j]),g(*cells[j+1])
         col=PINK if p0[0]==p1[0] else GOLD
-        when=start+j*.053
-        u=ease(z,when,when+.057)
-        if u<=0:
+        when=start+j*.052
+        u=ease(z,when,when+.054)
+        if not u:
             continue
-        arrow(c,p0,lerp(p0,p1,u),col,6,a,22)
-        if u<1:
-            dot(c,lerp(p0,p1,u),col,8,a)
-        else:
-            dot(c,p1,col,8,a)
-        if j>0:
+        arrow(c,lerp(p0,p1,.071),lerp(p0,p1,.071+.807*u),col,6,a,22)
+        dot(c,lerp(p0,p1,u),col,9,a)
+        if j:
             operand=Q if col==PINK else P
             E2.sum(c,hits[j-1],operand,hits[j],u,GREEN if j==2 else col,a)
-        pulse(c,E2(hits[j]),ease(z,when+.04,when+.095),col,a)
-        pulse(c,p1,ease(z,when+.04,when+.095),col,a)
+        pulse(c,E2(hits[j]),ease(z,when+.04,when+.085),col,a)
+        pulse(c,p1,ease(z,when+.04,when+.085),col,a)
     hit=PQ if via_q else PP
-    va=gate(z,start+.096,start+.108,start+.143,start+.187)*a
+    va=gate(z,start+.086,start+.104,start+.146,start+.179)*a
     dot(c,E2(hit),GOLD,12,va)
-    tex(c,"P+Q" if via_q else "2P",offset(E2(hit),37,72) if via_q else
-        offset(E2(hit),-85,-9),44,GOLD,va)
+    tex(c,'P+Q' if via_q else '2P',offset(E2(hit),17,83) if via_q else
+        offset(E2(hit),-96,-8),44,GOLD,va)
+
+
+def enter_two(c,z):
+    """Keep the y intercept fixed as the x term changes from -x to -4x."""
+    from math import acos,acosh,cosh
+    u=ease(z,6,6.124)
+    v=1+3*u
+    k=2*sqrt(v/3)
+    s=4/k**3
+    if s<1:
+        roots=tuple(sorted(k*cos((acos(-s)+j*2*pi)/3) for j in range(3)))
+    else:
+        roots=(-k*cosh(acosh(s)/3),)
+    chart=Chart('',-v,1,roots,lerp(E1.origin,E2.origin,u),
+                mix(E1.sx,E2.sx,u),mix(E1.sy,E2.sy,u))
+    chart.show(c,title=False)
+    tex(c,E1.formula,(LEFT,91),59,BLUE,1-ease(u,.03,.394))
+    tex(c,E2.formula,(LEFT,91),59,BLUE,ease(u,.559,.961))
+    nudge(c,chart(P),GOLD,u)
+
+
+def address(c,z):
+    """Color the two step counts by generator and the actual point by sum."""
+    a=gate(z,7.821,7.892,8.017,8.106)
+    tex(c,'(3,-4)',(LEFT,BASELINE),56,GREEN,a)
+    tex(c,r'\longleftrightarrow',(974,BASELINE),54,TEAL,a)
+    tex(c,'2P+Q',(RIGHT-104,BASELINE),57,GREEN,a)
+    tex(c,r'\longleftrightarrow',(RIGHT+61,BASELINE),53,TEAL,a*ease(z,7.865,7.923))
+    k=gate(z,7.883,7.951,8.017,8.106)
+    tex(c,'(2,1)',(RIGHT+215,BASELINE),56,WHITE,k)
+    for j,col in enumerate((GOLD,PINK)):
+        x=RIGHT+190+51*j
+        line(c,(x-14,998),(x+14,998),col,4,k)
+
+
+def translated(c,g,z):
+    base=g(0,0)
+    first=g(2,1)
+    move=ease(z,8.23,8.357)
+    v=ease(z,8.291,8.369)
+    w=ease(z,8.371,8.448)
+    a=gate(z,8.16,8.209,8.543,8.633)
+    if not a:
+        return
+    origin=lerp(base,first,move)
+    end=lerp(g(-1,1),g(1,2),move)
+    col=TEAL
+    if move:
+        paint(c,col,.089*a)
+        c.move_to(*base)
+        for p in (origin,end,g(-1,1)):
+            c.line_to(*p)
+        c.close_path()
+        c.fill()
+    arrow(c,base,first,GREEN,5,a,20)
+    line(c,g(-1,1),end,GREEN,3,.7*a,[7,8])
+    arrow(c,base,g(-1,1),col,5,a*(1-.64*move),19)
+    arrow(c,origin,end,col,5,a,19)
+    # A gold unit left and a pink unit up resolve the translated arrow.
+    for p,q,t,r in [(first,g(1,1),v,GOLD),(g(1,1),g(1,2),w,PINK)]:
+        arrow(c,lerp(p,q,.07),lerp(p,q,.07+.82*t),r,4.8,a*ease(t,0,.39),18)
+        if 0<t<1:
+            dot(c,lerp(p,q,t),r,10,a)
+    dot(c,first,GREEN,13,a)
+    dot(c,g(1,2),col,13,a*w)
+    pulse(c,g(1,2),ease(z,8.429,8.563),col)
+    tex(c,'(2,1)',offset(first,83,59),47,GREEN,a)
+    tex(c,'(-1,1)',offset(g(-1,1),-78,-56),47,col,a)
+    tex(c,'(1,2)',offset(g(1,2),83,-57),47,col,a*w)
 
 
 def two(c,z):
-    left=gate(z,6,6.1,7.99,8.10)
+    left=1-ease(z,8.001,8.117)
+    if z<6.124:
+        enter_two(c,z)
+    elif left:
+        E2.show(c,a=left)
     if left:
-        E2.show(c,ease(z,6,6.16),left)
-        pa=ease(z,6.06,6.17)*left
-        qa=ease(z,6.125,6.21)*left
+        pa=ease(z,6.061,6.142)*left
+        qa=ease(z,6.11,6.191)*left
         dot(c,E2(P),GOLD,13,pa)
-        tex(c,"P",offset(E2(P),34,-64),48,GOLD,pa)
+        tex(c,'P',offset(E2(P),37,-68),49,GOLD,pa)
         dot(c,E2(Q),PINK,13,qa)
-        tex(c,"Q",offset(E2(Q),-52,-54),48,PINK,qa)
-        infinity(c,gate(z,6.55,6.69,7.31,7.45)*left)
+        tex(c,'Q',offset(E2(Q),-65,-51),49,PINK,qa*(1-.89*gate(z,7.703,7.741,7.835,7.87)))
+        infinity(c,gate(z,6.515,6.625,7.154,7.263)*left)
     g=lattice(c,z)
     if z<7.3:
-        carry(c,E2(P),g(1,0),117,ease(z,6.18,6.34),GOLD)
-        carry(c,E2(Q),g(0,1),124,ease(z,6.4,6.57),PINK)
-        carry(c,O,g(0,0),-133,ease(z,6.56,6.74),WHITE)
-        tex(c,"mP=nQ",(1450,112),58,WHITE,gate(z,6.49,6.64,7,7.15))
-        tex(c,"m=n=0",(1450,962),55,WHITE,gate(z,6.72,6.81,7,7.15))
-        pulse(c,g(0,0),ease(z,6.68,6.86),WHITE)
-        pulse(c,O,ease(z,6.68,6.86),WHITE)
+        ribbon(c,E2(P),g(1,0),116,ease(z,6.144,6.259),GOLD)
+        ribbon(c,E2(Q),g(0,1),124,ease(z,6.339,6.47),PINK)
+        ribbon(c,O,g(0,0),-113,ease(z,6.541,6.688),WHITE)
+        tex(c,'mP=nQ',(RIGHT,108),59,WHITE,gate(z,6.459,6.587,7,7.115))
+        tex(c,'m=n=0',(RIGHT,BASELINE),57,WHITE,gate(z,6.685,6.782,7,7.115))
+        for p in (O,g(0,0)):
+            pulse(c,p,ease(z,6.664,6.859),WHITE)
+        # A second comparison of both axes leaves just the shared origin.
+        for sign in (-1,1):
+            for j in (2,1):
+                u=ease(z,6.816-.052*j,6.969-.052*j)
+                nudge(c,g(j*sign,0),GOLD,u)
+                nudge(c,g(0,j*sign),PINK,u)
+        nudge(c,g(0,0),WHITE,ease(z,6.916,7.077))
     if z<7:
         return
-    if z<8.2:
-        route(c,g,z,False,gate(z,7.51,7.56,7.694,7.748)+.25*gate(z,7.75,7.84,8.04,8.15))
-        route(c,g,z,True,gate(z,7.69,7.73,8.04,8.15))
-        mark=max(gate(z,7.67,7.68,7.7,7.75)*.86,gate(z,7.83,7.86,8,8.1))
-        dot(c,E2(PPQ),GREEN,13,mark)
-        tex(c,"2P+Q",offset(E2(PPQ),-73,77),46,GREEN,mark)
-        tex(c,"(3,-4)",(530,987),56,GREEN,gate(z,7.845,7.899,8,8.105))
-        tex(c,"(2,1)",(1450,987),56,GREEN,gate(z,7.89,7.957,8,8.105))
-    keep=gate(z,7.67,7.69,8.48,8.61)
+    if z<8.18:
+        route(c,g,z,False,gate(z,7.49,7.529,7.663,7.72)+.37*gate(z,7.732,7.82,8.013,8.117))
+        route(c,g,z,True,gate(z,7.661,7.697,8.004,8.117))
+        mark=max(gate(z,7.638,7.657,7.677,7.72),gate(z,7.807,7.829,8.001,8.109))
+        dot(c,E2(PPQ),GREEN,14,mark)
+        tex(c,'2P+Q',offset(E2(PPQ),-99,76),46,GREEN,mark)
+        address(c,z)
+        for p in (E2(PPQ),g(2,1)):
+            nudge(c,p,GREEN,ease(z,7.83,7.96))
+    keep=gate(z,7.64,7.667,8.509,8.632)
     dot(c,g(2,1),GREEN,13,keep)
     if z<8:
         return
-    if z<8.77:
-        # The same displacement is first drawn from the origin, then translated.
-        first=g(2,1)
-        base=g(0,0)
-        move=ease(z,8.22,8.36)
-        v=ease(z,8.30,8.43)
-        va=gate(z,8.14,8.2,8.51,8.63)
-        col=TEAL
-        origin=lerp(base,first,move)
-        end=lerp(g(-1,1),g(1,2),move)
-        arrow(c,base,first,GREEN,5,va,19)
-        arrow(c,base,g(-1,1),col,5,va*(1-.7*move),18)
-        arrow(c,origin,end,col,5,va,18)
-        line(c,first,lerp(first,g(1,1),v),GOLD,4,va,[7,8])
-        line(c,g(1,1),lerp(g(1,1),g(1,2),ease(z,8.4,8.49)),PINK,4,va,[7,8])
-        dot(c,first,GREEN,13,va)
-        dot(c,g(1,2),col,13,va*v)
-        pulse(c,g(1,2),ease(z,8.46,8.62),col)
-        tex(c,"(2,1)",offset(first,96,58),48,GREEN,va)
-        tex(c,"(-1,1)",offset(g(-1,1),-92,-54),48,col,va)
-        tex(c,"(1,2)",offset(g(1,2),85,-58),48,col,va*v)
-        tex(c,"(2,1)+(-1,1)=(1,2)",(960,964),53,WHITE,gate(z,8.41,8.5,8.64,8.74))
+    translated(c,g,z)
+    anchored(c,960,BASELINE,'(2,1)+(-1,1)','(1,2)',TEAL,gate(z,8.239,8.343,8.622,8.714),ease(z,8.425,8.48))
     for m in range(-3,4):
         for n in range(-2,3):
-            when=8.49+.02*(m+3)+.009*(n+2)
-            pulse(c,g(m,n),ease(z,when,when+.106),TEAL)
-    tex(c,r"E(\mathbb{Q})\cong\mathbb{Z}\times\mathbb{Z}",(960,97),
-        61,WHITE,gate(z,8.61,8.71,9,9.115))
-    tex(c,r"\mathrm{rank}=2",(960,962),57,PINK,gate(z,8.816,8.89,9,9.115))
+            when=8.506+.018*(m+3)+.009*(n+2)
+            nudge(c,g(m,n),ease_color(m,n),ease(z,when,when+.108))
+    tex(c,r'E(\mathbb{Q})\cong\mathbb{Z}\times\mathbb{Z}',(960,107),
+        61,WHITE,gate(z,8.623,8.71,9,9.081))
+    for dx,dy,col,begin in [(1,0,GOLD,8.713),(0,1,PINK,8.795)]:
+        u=ease(z,begin,begin+.113)
+        arrow(c,g(.1*dx,.1*dy),g((.1+.772*u)*dx,(.1+.772*u)*dy),col,6,u*(1-ease(z,9.101,9.204)),23)
+        nudge(c,g(dx,dy),col,u)
+    tex(c,r'\mathrm{rank}=2',(960,BASELINE),61,PINK,gate(z,8.851,8.92,9,9.113))
+
+
+def ease_color(x,y):
+    return (GOLD if x else WHITE) if not y else (PINK if not x else TEAL)
+
+
+def swap(c,t,a):
+    """Translate by T. Each moving counter finishes in the other row."""
+    shift=ease(t,.464,.549)
+    for j in range(2):
+        y=622+(-1 if not j else 1)*120*shift
+        col=GOLD if not j else TEAL
+        alpha=a*(shift if j else 1)
+        for sign in (1,-1):
+            arrow(c,(960,y),(960+sign*673*ease(t,.236,.417),y),col,3,alpha*.68,19)
+        for n in range(-4,5):
+            p=(960+n*143,y)
+            f=alpha*ease(t,.231+.022*abs(n),.298+.022*abs(n))
+            if not f:
+                continue
+            # No copies are left behind when the two layers permute.
+            u=ease(t,.533+.009*abs(n),.653+.009*abs(n))
+            q=(p[0],1244-y)
+            ring(c,p,12,col,2.8,f*.67)
+            if 0<u<1:
+                path(c,[orbit(p,q,44,k/35) for k in range(36)],col,3.2,
+                     f*.62*sin(pi*u),u)
+            dot(c,orbit(p,q,44,u),col,12,f)
+            if abs(n)<=1:
+                name=['-P',O_TEX,'P'][n+1] if not j else ['-P+T','T','P+T'][n+1]
+                tex(c,name,offset(p,0,-66 if not j else 66),43,col,f)
+    tex(c,'+T',(1707,622),54,WHITE,gate(t,.496,.544,.68,.745))
 
 
 def general(c,t):
-    title=gate(t,.08,.165,.71,.798)
+    title=gate(t,.089,.168,.71,.787)
     label(c,"Mordell-Weil",(960,95),56,WHITE,title)
     tex(c,r"E(\mathbb{Q})\cong\mathbb{Z}^{r}\times\mathcal{T}",(960,244),72,WHITE,
-        gate(t,.21,.31,.715,.79))
-    a=gate(t,.25,.40,.7,.799)
-    copy=ease(t,.464,.565)
+        gate(t,.164,.244,.715,.79))
+    a=gate(t,.224,.345,.7,.799)
     if a:
-        for j in range(2):
-            y=622+(-1 if j==0 else 1)*120*copy
-            col=GOLD if j==0 else TEAL
-            alpha=a*(copy if j==1 else 1)
-            for sign in [1,-1]:
-                arrow(c,(960,y),(960+sign*663*ease(t,.278,.43),y),col,3,alpha*.7,18)
-            for n in range(-4,5):
-                p=(960+n*141,y)
-                f=alpha*ease(t,.295+.019*abs(n),.346+.019*abs(n))
-                dot(c,p,col,12,f)
-                if abs(n)<=1:
-                    name=["-P",O_TEX,"P"][n+1] if j==0 else ["-P+T","T","P+T"][n+1]
-                    tex(c,name,offset(p,0,-64 if j==0 else 64),42,col,f)
-        for n in range(-4,5):
-            u=ease(t,.55+.008*abs(n),.674+.008*abs(n))
-            top=(960+n*141,502)
-            bottom=(960+n*141,742)
-            carry(c,top,bottom,41,u,GOLD,a,13)
-            carry(c,bottom,top,41,u,TEAL,a,13)
-            if .01<u<.99:
-                for p,q,col in [(top,bottom,GOLD),(bottom,top,TEAL)]:
-                    path(c,[orbit(p,q,41,j/30) for j in range(31)],col,3,
-                         a*.48*sin(pi*u),u)
-        tex(c,"+T",(1697,622),54,WHITE,gate(t,.53,.588,.68,.73))
+        swap(c,t,a)
     # In miniature, keep the three shapes visible together at the end.
-    end=gate(t,.76,.849,.975,1)
+    end=ease(t,.773,.858)
     if end<=0:
         return
     for j,(x,col,form) in enumerate([(360,TEAL,"r=0"),(960,GOLD,"r=1"),(1560,PINK,"r=2")]):
@@ -529,37 +736,27 @@ def general(c,t):
                     dot(c,(x+76*m*u,566+76*n*u),col,10,end)
             for sign in [1,-1]:
                 arrow(c,(x+201*sign*u,566),(x+240*sign*u,566),col,3,end,16)
-        b=ease(t,.832+.031*j,.914+.03*j)
+        if j==2:
+            for sign in (-1,1):
+                arrow(c,(x,566+187*sign*u),(x,566+228*sign*u),col,3,end,16)
+        b=ease(t,.834+.031*j,.906+.028*j)
+        if j:
+            for k in range(-2,3):
+                v=ease(t,.844+.015*abs(k),.924+.028*abs(k))
+                nudge(c,(x+76*k,566),col,v)
+                if j==2 and k:
+                    nudge(c,(x,566+76*k),col,v)
         tex(c,r"|\mathcal{T}|" if j==0 else r"\infty",(x,913),61,col,end*b)
 
 
-def retime(t,stops):
-    """Piecewise linear retiming keeps landmarks aligned to spoken phrases."""
-    previous,out=0,0
-    for nxt,end in (*stops,(1,1)):
-        if t<=nxt:
-            return mix(out,end,(t-previous)/(nxt-previous))
-        previous,out=nxt,end
-    return 1
-
-
-BEATS = [
-    [(0.31,.20),(.55,.26),(.67,.515),(.78,.70)],
-    [(.26,.075),(.49,.43),(.76,.706)],
-    [(.25,.213),(.476,.441),(.596,.669),(.723,.897)],
-    [(.235,.059),(.34,.2),(.5,.418),(.663,.664),(.81,.916)],
-    [(.19,.16),(.287,.325),(.42,.56),(.51,.654),(.752,.84)],
-    [(.17,.2),(.32,.39),(.524,.52),(.714,.693),(.85,.799)]
-]
-
 
 def draw(c,i,t):
-    z=i+(retime(t,BEATS[i]) if i<6 else t)
-    if z<2:
+    z=i+t
+    if i<2:
         finite(c,z)
-    elif z<6:
+    elif i<6:
         one(c,z)
-    elif z<9.16:
+    elif i<9 or z<9.212:
         two(c,z)
-    if z>=9:
-        general(c,z-9)
+    if i==9:
+        general(c,t)

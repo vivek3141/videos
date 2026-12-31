@@ -5,11 +5,11 @@ from math import atan2, cos, sin, pi
 
 import cairocffi as cairo
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
-WHITE, GREY, FAINT, BLACK = '#FAFAFA', '#ACB7C5', '#465263', '#000000'
-BLUE, GOLD, PINK = '#80C4DC', '#FFEA91', '#F698AB'
-GREEN, RED, TEAL, PURPLE = '#B3DE69', '#FB8072', '#8DD3C7', '#BEBADA'
+WHITE, GREY, FAINT, BLACK = '#F8FBFC', '#BBC6D4', '#516174', '#000000'
+BLUE, GOLD, PINK = '#79CBE7', '#FFE486', '#FFA1B4'
+GREEN, RED, TEAL, PURPLE = '#B8E677', '#FF857B', '#83DFCF', '#C4B6FF'
 
 
 def clamp(x):
@@ -67,15 +67,37 @@ def path(c, pts, color=WHITE, w=4, a=1, progress=1):
     c.stroke()
 
 
+@lru_cache(maxsize=64)
+def _bloom(color):
+    pattern = cairo.RadialGradient(0,0,.90,0,0,2.35)
+    for stop,strength in ((0,.48),(.23,.24),(.55,.08),(1,0)):
+        pattern.add_color_stop_rgba(stop,*rgb(color),strength)
+    return pattern
+
+
+def _faint_bloom(c, a):
+    c.clip()
+    c.paint_with_alpha(a)
+
+
 def dot(c, p, color=GOLD, r=11, a=1, halo=True):
     if a <= 0 or r <= 0:
         return
     if halo:
-        paint(c, color, .13*a)
-        c.arc(*p, 1.82*r, 0, 2*pi)
-        c.fill()
+        # Isolate the marker from the construction under it. The soft
+        # perimeter preserves the warm/cool cue even on a crossing of lines.
+        c.save()
+        c.translate(*p)
+        c.scale(r,r)
+        c.set_source(_bloom(color))
+        c.arc(0,0,2.35,0,2*pi)
+        if a >= 1:
+            c.fill()
+        else:
+            _faint_bloom(c, a)
+        c.restore()
         paint(c, BLACK, a)
-        c.arc(*p, r+1.7, 0, 2*pi)
+        c.arc(*p, r+min(2.1,.25*r), 0, 2*pi)
         c.fill()
     paint(c, color, a)
     c.arc(*p, r, 0, 2*pi)
@@ -140,7 +162,7 @@ def _parser():
 
 
 @lru_cache(maxsize=1024)
-def _mask(s, plain):
+def _glyphs(s, plain):
     from matplotlib.font_manager import FontProperties
     p = _parser()
     prop = FontProperties(family='cmr10',size=120)
@@ -148,26 +170,55 @@ def _mask(s, plain):
     yy,xx = np.nonzero(img)
     if len(yy):
         img = img[yy.min():yy.max()+1,xx.min():xx.max()+1]
-    h,w = img.shape
+    return Image.fromarray(np.ascontiguousarray(img))
+
+
+def _a8(im):
+    w, h = im.size
     stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_A8, w)
-    buf = np.zeros((h,stride),np.uint8)
-    buf[:,:w] = img
-    return cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_A8, w,h,stride), w,h
+    buf = np.zeros((h, stride),np.uint8)
+    buf[:,:w] = im
+    return cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_A8, w,h,stride)
+
+
+@lru_cache(maxsize=1024)
+def _lettering(s, plain, w, h):
+    # Cache at the actual pixel size. A two-pixel knockout protects thin
+    # glyphs from underlying construction lines without adding label boxes.
+    source = _glyphs(s, plain)
+    ink = source.resize((w,h), Image.Resampling.LANCZOS)
+    im = Image.new('L',(w+8,h+8))
+    im.paste(ink,(4,4))
+    edge = im.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(.63))
+    return _a8(im), _a8(edge)
 
 
 def _draw_text(c, s, p, size, color, a, align, plain):
     s = str(s)
     if not s.strip():
         return 0.,0.
-    mask, width,height = _mask(s,plain)
+    width,height = _glyphs(s,plain).size
     f = size/120.
     w,h = width*f,height*f
     if a>0 and size>0:
         c.save()
-        c.translate(p[0]-{'center':.5,'left':0,'right':1}[align]*w, p[1]-.5*h)
-        c.scale(f,f)
-        c.rectangle(-2,-2,width+4,height+4)
+        x = p[0]-{'center':.5,'left':0,'right':1}[align]*w
+        y = p[1]-.5*h
+        sx,sy = c.user_to_device_distance(1,0)
+        ux,uy = c.user_to_device_distance(0,1)
+        if sy == ux == 0 and sx>0 and uy>0:
+            left,top = c.user_to_device(x,y)
+            ww,hh = max(1, round(w*sx)),max(1,round(h*uy))
+            c.identity_matrix()
+            c.translate(round(left)-4,round(top)-4)
+        else:
+            ww,hh = max(1, round(w)),max(1,round(h))
+            c.translate(x-4,y-4)
+        mask,edge = _lettering(s,plain,ww,hh)
+        c.rectangle(0,0,ww+8,hh+8)
         c.clip()
+        paint(c,BLACK,.92*a)
+        c.mask_surface(edge,0,0)
         paint(c,color,a)
         c.mask_surface(mask,0,0)
         c.restore()

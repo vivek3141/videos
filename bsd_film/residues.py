@@ -68,207 +68,333 @@ def grid(c, p=5, d=142, a=1, numbers=1, squares=0):
     tex(c,'y^2',(left-143,top-80),52,TEAL,squares*a*numbers)
 
 
-def dial(c, n, opening, morph=0, second=False):
-    """Unroll the same five labels onto the two coordinate axes."""
-    live = opening*(1-ease(morph,0,.26))
+
+def accent(c,p,color,t,radius=17,a=1):
+    if 0<t<1:
+        ring(c,p,radius+27*t,color,3.3,a*sin(pi*t))
+
+
+def transfer(c,p,q,z,col,bend=-46,a=1,r=10):
+    if 0<z<1 and a>0:
+        pts=[(mix(p[0],q[0],t),mix(p[1],q[1],t)+4*bend*t*(1-t))
+             for t in (z*j/36 for j in range(37))]
+        path(c,pts,col,2.6,sin(pi*z)*a*.46)
+        dot(c,pts[-1],col,r,a)
+
+
+def dial(c,n,opening,morph=0,second=False):
+    """One clock cycle separates the quotient from the next two steps.
+
+    The five labels unfurl along the bottom edge. A rigid quarter-turn
+    then copies this row into the second axis, retaining the order.
+    """
+    unroll=ease(morph,0,.664)
+    live=opening*(1-ease(unroll,0,.268))
     ring(c,(CX,CY),285,FAINT,5,live)
-    if live and n > 0:
-        path(c,[clock(5*j/100) for j in range(101)], TEAL,6,live*.74,n/5)
-        if n>5:
-            path(c,[clock(2*j/40,309) for j in range(41)],GOLD,6,live,(n-5)/2)
-    angle = (1-morph)*2*pi/5
-    length = 360*angle+morph*142
+    if live>0:
+        for j in range(25):
+            m=j/5
+            line(c,clock(m,262 if j%5==0 else 272),clock(m,285),
+                 WHITE if j%5==0 else GREY,3 if j%5==0 else 2,live*.77)
+        for k in range(5):
+            dot(c,clock(k),WHITE,10,live,False)
+        # For 1/2 we need two equal steps of three, not a full turn and one.
+        legs=[(0,3,285,TEAL),(3,6,309,GOLD)] if second else [
+              (0,5,285,TEAL),(5,7,309,GOLD)]
+        for start,stop,r,col in legs:
+            k=clamp((n-start)/(stop-start))
+            if k>0:
+                pts=[clock(mix(start,stop,j/90),r) for j in range(91)]
+                path(c,pts,col,7,live*.91,k)
+                if k>.99:
+                    arrow(c,pts[-5],pts[-1],col,4,live,17)
+        pivot=3 if second else 5
+        dot(c,clock(n,285+24*ease(n,pivot,pivot+.19)),GOLD,15,live)
+        dot(c,clock(pivot),TEAL,12,live*ease(n,pivot-.13,pivot+.21))
+        line(c,(CX,CY),clock(n,252),GREY,3,live*.37,[6,8])
+
+    # Equidistant arc → line. The continuous tangent at m=1 remains finite.
+    angle=(1-unroll)*2*pi/5
+    length=mix(360*2*pi/5,142,unroll)
+
     def shift(k):
         h=(k-2)*angle/2
-        off=(k-2)*length*(sin(h)/h if h else 1)
-        return off*cos(2*angle+h), off*sin(2*angle+h)
-    min_y, max_y = (f(shift(j)[1] for j in range(5)) for f in (min,max))
-    x,y = lerp(clock(2,360),(CX,CY+344),morph)
-    x += 140*sin(morph*pi)
-    y = min(max(y-400*sin(morph*pi),100-min_y),946-max_y)
-    if 0 < morph < 1:
+        dist=(k-2)*length*(sin(h)/h if h else 1)
+        return dist*cos(2*angle+h),dist*sin(2*angle+h)
+
+    x,y=lerp(clock(2,360),(CX,CY+344),unroll)
+    x+=140*sin(unroll*pi)
+    ys=[shift(j)[1] for j in range(5)]
+    y=min(max(y-400*sin(unroll*pi),100-min(ys)),946-max(ys))
+    if 0<unroll<1:
         guide=[]
         for j in range(81):
             dx,dy=shift(j/20)
             guide.append((x+dx,y+dy))
-        a=window(morph,0,.15,.72,.91)
-        path(c,guide,FAINT,3,a)
+        path(c,guide,FAINT,3,window(unroll,0,.15,.72,.91))
         for q in guide[::20]:
-            dot(c,q,BLACK,29,a,False)
+            dot(c,q,BLACK,29,1,False)
+    turn=ease(morph,.643,1)
+    # Both copies pivot at a point one label spacing below and left of (0,0).
     for k in range(5):
-        alpha = ease(opening,k*.15,k*.15+.39)
-        dot(c,clock(k),WHITE,10,live,False)
-        # Open an arc into a straight row without the labels crossing.
+        alpha=ease(opening,k*.15,k*.15+.33)
         dx,dy=shift(k)
-        tex(c,k,(x+dx,y+dy),mix(61,50,morph),GOLD if morph else WHITE,
-            alpha*(1-ease(morph,.96,1)))
-    if live:
-        dot(c,clock(n,285+24*ease(n,5,5.14)),GOLD,16,live)
-        if second:
-            dot(c,clock(3),TEAL,13,live*ease(n,2.98,3.06))
-    grid(c,a=ease(morph,.69,.96),numbers=ease(morph,.96,1))
+        tex(c,k,(x+dx,y+dy),mix(58,50,unroll),GOLD,alpha)
+        if turn:
+            u=(60+142*k)*cos(pi*.5*turn)
+            v=(60+142*k)*sin(pi*.5*turn)
+            tex(c,k,(166+u,879-v),50,PINK,ease(turn,.31,.58))
+    grid(c,a=ease(turn,.308,1),numbers=0)
+    tex(c,'x',(876,879),52,GOLD,ease(turn,.514,.897))
+    tex(c,'y',(166,171),52,PINK,ease(turn,.514,.897))
 
 
-def equation(c, a=1):
-    tex(c,EQUATIONS[2],(RX,161),65,BLUE,a)
+def equation(c,a=1):
+    tex(c,EQUATIONS[2],(RX,145),63,BLUE,a)
 
 
 def wrap(c,t):
-    # Walk to the fifth tick and revisit zero. The gold arc records the excess.
-    n = 0
-    for k in range(7):
-        n += ease(t,.19+k*.067,.19+k*.067+.049)
-    morph = ease(t,.745,.99)
-    dial(c,n,ease(t,.01,.255),morph)
-    equation(c,ease(t,0,.047))
-    k = floor(n+.5)
-    tex(c,k,(CX,CY),103,GOLD,window(t,.16,.22,.73,.82))
-    tex(c,r'7=5+2',(RX,438),85,WHITE,window(t,.42,.49,.755,.84))
-    tex(c,r'7\equiv 2\; (\mathrm{mod}\;5)',(RX,637),71,TEAL,
-        window(t,.61,.68,.755,.84))
-    tex(c,r'5\times5',(RX,512),102,WHITE,ease(t,.86,.98))
+    equation(c,ease(t,0,.056))
+    n=sum(ease(t,.19+k*.067,.19+k*.067+.049) for k in range(7))
+    morph=ease(t,.734,1)
+    dial(c,n,ease(t,.006,.219),morph)
+    # The quotient and remainder are physically separate runs of five and two.
+    a=window(t,.156,.223,.729,.797)
+    dot(c,(CX,CY),BLACK,81,a,False)
+    tex(c,floor(n+.5),(CX,CY),98,GOLD,a)
+    for j in range(7):
+        col=TEAL if j<5 else GOLD
+        x=RX+(j-3)*78+(-26 if j<5 else 26)
+        p=(x,341)
+        alpha=window(t,.091,.169,.743,.794)
+        ring(c,p,12,col,3,alpha*.75)
+        z=ease(n,j+.12,j+.995)
+        dot(c,p,col,11,alpha*z)
+        accent(c,p,col,z,18)
+    a=window(t,.512,.57,.748,.807)
+    tex(c,'7=5+2',(RX,507),77,WHITE,a)
+    for x1,x2,col,u in [(RX-260,RX+52,TEAL,a),
+                         (RX+182,RX+260,GOLD,window(t,.621,.669,.737,.801))]:
+        line(c,(x1-8,392),(x2+8,392),col,4,u)
+    tex(c,r'7\equiv 2\;(\mathrm{mod}\;5)',(RX,697),68,TEAL,
+        window(t,.61,.68,.755,.822))
+    tex(c,r'5\times5',(RX,512),102,WHITE,ease(t,.852,.956))
 
 
-def guide_pair(c, a):
-    pt=xy(4,2)
-    line(c,xy(4,0),pt,GOLD,5,a)
-    line(c,xy(0,2),pt,PINK,5,a)
-    dot(c,pt,TEAL,16,a)
-    ring(c,pt,31,TEAL,3,a)
+def guide_pair(c,a):
+    p=xy(4,2)
+    for src,col in [(xy(4,0),GOLD),(xy(0,2),PINK)]:
+        line(c,src,p,col,5,a)
+    dot(c,p,TEAL,16,a)
+    ring(c,p,31,TEAL,3,a)
 
 
 def copies(c,zoom,top,all_tiles=0,fold=0):
-    """Reveal a periodic extension and physically superimpose nine copies."""
-    d = mix(142,55,zoom)
-    alpha = 1-ease(fold,.62,.99)
+    """Every selected copy has the same relative position in its 5×5 tile."""
+    d=mix(142,55,zoom)
+    x,y=xy(4,2,5,d)
     for ix in (-1,0,1):
         for iy in (-1,0,1):
-            if ix == 0 and iy == 0:
+            if (ix,iy)==(0,0):
                 continue
-            a = (top if (ix,iy)==(0,1) else all_tiles)*alpha
-            if a:
-                u,v = ix*5*d*(1-fold),-iy*5*d*(1-fold)
-                c.save()
-                c.translate(u,v)
-                grid(c,5,d,.61*a,0)
-                c.restore()
-    grid(c,5,d,1,1-ease(zoom,.05,.47))
-    center = xy(4,2,5,d)
-    x,y=center
-    if top:
-        arrow(c,(x+33,y-5*d+10),(x+33,y-7),GOLD,3.5,top*(1-all_tiles))
-    for ix in (-1,0,1):
-        for iy in (-1,0,1):
-            if ix == 0 and iy == 0:
+            a=(top if (ix,iy)==(0,1) else all_tiles)*(1-ease(fold,.64,.975))
+            if a<=0:
                 continue
-            a = (top if (ix,iy)==(0,1) else all_tiles)*(1-ease(fold,.85,.99))
-            u,v = ix*5*d*(1-fold),-iy*5*d*(1-fold)
+            u,v=ix*5*d*(1-fold),-iy*5*d*(1-fold)
+            c.save()
+            c.translate(u,v)
+            grid(c,5,d,.52*a,0)
+            c.restore()
             dot(c,(x+u,y+v),TEAL,12,a)
-    dot(c,center,TEAL,mix(16,12,zoom))
-    ring(c,center,mix(31,22,zoom),TEAL,2.8)
+            if fold:
+                line(c,(x+u,y+v),(x+ix*5*d,y-iy*5*d),TEAL,2.4,.69*a,[6,6])
+    grid(c,5,d,1,1-ease(zoom,.058,.457))
+    if top:
+        arrow(c,(x+34,y-5*d+9),(x+34,y-9),GOLD,3.5,top*(1-all_tiles),17)
+    q=2.47*d
+    if zoom:
+        c.rectangle(CX-q,CY-q,2*q,2*q)
+        c.set_line_width(2.8)
+        paint(c,BLUE,.72*ease(zoom,.645,1))
+        c.stroke()
+    dot(c,(x,y),TEAL,mix(16,12,zoom))
+    ring(c,(x,y),mix(31,22,zoom),TEAL,3.1)
+    accent(c,(x,y),TEAL,ease(fold,.664,.984),30)
     for y0,txt,a in [(2,'(4,2)',1),(7,'(4,7)',top),(-3,'(4,-3)',all_tiles)]:
-        tex(c,txt,(x-109,y-(y0-2)*d-26),42,WHITE,
-            a*ease(zoom,.78,1)*(1-ease(fold,0,.24)))
+        tex(c,txt,(x-117,y-(y0-2)*d-26),41,WHITE,
+            a*ease(zoom,.78,1)*(1-ease(fold,0,.229)))
+
+
+def remainders(c,t):
+    """Nine groups of five leave exactly the four dots in the left column."""
+    a=window(t,.276,.354,.636,.694)
+    if not a:
+        return
+    compact=ease(t,.356,.478)
+    # Ten columns of five dots on the right. The last has a single vacancy.
+    for j in range(4):
+        dot(c,(RX-261+22*j,739),PINK,6.9,a,False)
+    for k in range(10):
+        if k<9:
+            x=RX-43+31*k
+            f=ease(t,.333+k*.009,.389+k*.009)
+            line(c,(x,824),(x,824-125*f),TEAL,20,a*.35*f*(1-ease(t,.411,.521)))
+        for j in range(4 if k==9 else 5):
+            x=RX-43+31*k
+            y=812-j*24
+            col=GOLD if k==9 else GREY
+            if k<9:
+                f=ease(t,.358+k*.009,.439+k*.009)
+
+                alpha=a*(1-.997*f)
+            else:
+                x,y=lerp((x,y),(RX+136+22*j,739),compact)
+                alpha=a
+            dot(c,(x,y),col,6.7 if k==9 else 4.7,alpha,False)
+    tex(c,r'49=9\cdot5+4',(RX,914),57,TEAL,window(t,.427,.51,.63,.704))
 
 
 def compare(c,t):
     equation(c)
-    tex(c,r'5\times5',(RX,512),102,WHITE,1-ease(t,.01,.10))
-    zoom=ease(t,.66,.79)
-    if zoom == 0:
-        grid(c)
-        guide_pair(c,ease(t,.06,.155))
+    tex(c,r'5\times5',(RX,512),102,WHITE,1-ease(t,.01,.097))
+    zoom=ease(t,.654,.8)
+    if zoom:
+        copies(c,zoom,ease(t,.796,.87))
     else:
-        copies(c,zoom,ease(t,.785,.865))
-        guide_pair(c,1-ease(zoom,0,.19))
-    tex(c,'(4,2)',(RX,321),74,TEAL,window(t,.08,.16,.65,.73))
-    a=window(t,.19,.25,.63,.74)
-    b=window(t,.25,.34,.63,.74)
-    tex(c,r'2^2',(RX-205,488),64,PINK,a)
-    tex(c,r'4^3-4\cdot4+1',(RX+157,488),55,GOLD,b)
-    tex(c,r'4',(RX-205,634),80,PINK,a)
-    tex(c,r'49',(RX+157,634),80,GOLD,b)
-    tex(c,r'\ne',(RX-31,632),68,WHITE,window(t,.345,.39,.45,.51))
-    tex(c,r'\equiv',(RX-31,632),68,TEAL,window(t,.45,.51,.63,.74))
-    tex(c,r'49=9\cdot5+4',(RX,817),62,TEAL,window(t,.46,.54,.63,.74))
-    tex(c,r'7^2=49',(RX,420),76,WHITE,ease(t,.70,.79))
-    tex(c,r'(4,7)\ \rightarrow\ (4,2)',(RX,602),70,TEAL,ease(t,.79,.88))
-    tex(c,r'\mathrm{mod}\;5',(RX,735),49,GREY,ease(t,.85,.92))
+        grid(c)
+        for j,(p,col) in enumerate([(xy(4,0),GOLD),(xy(0,2),PINK)]):
+            v=ease(t,.051+j*.031,.146+j*.027)
+            line(c,p,lerp(p,xy(4,2),v),col,5,v)
+        dot(c,xy(4,2),TEAL,16,ease(t,.122,.174))
+        ring(c,xy(4,2),31,TEAL,3,ease(t,.148,.209))
+    if zoom:
+        guide_pair(c,1-ease(zoom,0,.085))
+    k=window(t,.113,.168,.626,.701)
+    tex(c,'(4,2)',(RX,283),70,TEAL,k)
+    a=window(t,.173,.235,.621,.691)
+    b=window(t,.237,.321,.621,.691)
+    tex(c,r'2^2',(RX-228,414),67,PINK,a)
+    tex(c,r'4^3-4\cdot4+1',(RX+169,414),57,GOLD,b)
+    for x,col,v in ((RX-228,PINK,a),(RX+169,GOLD,b)):
+        line(c,(x-132,487),(x+132,487),col,2.7,v*.55)
+    tex(c,'4',(RX-228,574),84,PINK,a)
+    tex(c,'49',(RX+169,574),84,GOLD,b)
+    tex(c,r'\ne',(RX-28,574),72,WHITE,window(t,.321,.354,.411,.446))
+    tex(c,r'\equiv',(RX-28,574),72,TEAL,window(t,.453,.49,.621,.691))
+    remainders(c,t)
+    tex(c,r'7^2=49',(RX,420),75,WHITE,ease(t,.713,.799))
+    tex(c,r'(4,7)\ \rightarrow\ (4,2)',(RX,602),70,TEAL,ease(t,.788,.885))
+    tex(c,r'\mathrm{mod}\;5',(RX,735),48,GREY,ease(t,.836,.919))
 
 
 def fractions(c,t):
     equation(c)
-    old=1-ease(t,.385,.49)
-    if t < .49:
+    old=1-ease(t,.358,.454)
+    if old>0:
         with layer(c,old):
-            copies(c,1,1,ease(t,.02,.17),ease(t,.24,.45))
-        tex(c,r'7^2=49',(RX,420),76,WHITE,1-ease(t,.025,.125))
-        tex(c,r'(4,-3)\ \rightarrow\ (4,2)',(RX,420),70,TEAL,ease(t,.055,.16)*old)
+            copies(c,1,1,ease(t,.019,.162),ease(t,.203,.426))
+        tex(c,r'7^2=49',(RX,420),75,WHITE,1-ease(t,.008,.068))
+        tex(c,r'(4,-3)\ \rightarrow\ (4,2)',(RX,420),70,TEAL,ease(t,.077,.162)*old)
         tex(c,r'(4,7)\ \rightarrow\ (4,2)',(RX,602),70,TEAL,old)
-        tex(c,r'\mathrm{mod}\;5',(RX,735),49,GREY,old)
-    a=1-ease(t,.874,.914)
-    n = 3*ease(t,.608,.711)+3*ease(t,.734,.841)
-    dial(c,n,ease(t,.434,.576),ease(t,.885,.999),True)
-    tex(c,r'\frac{1}{2}\;\equiv\;?',(RX,352),95,WHITE,ease(t,.44,.55)*(1-ease(t,.8,.85)))
-    tex(c,r'\frac{1}{2}\;\equiv\;3',(RX,352),95,TEAL,ease(t,.8,.85)*a)
-    tex(c,r'2\cdot\,?\;\equiv\;1',(RX,551),70,WHITE,ease(t,.53,.615)*(1-ease(t,.67,.735)))
-    tex(c,r'2\cdot 3\;=\;6\;\equiv\;1',(RX,551),68,GOLD,ease(t,.67,.766)*a)
-    tex(c,r'\mathrm{mod}\;5',(RX,733),49,GREY,ease(t,.524,.609)*a)
-    tex(c,'+3',(CX-76,CY),68,TEAL,ease(t,.604,.694)*a)
-    tex(c,'+3',(CX+70,CY),68,GOLD,ease(t,.74,.82)*a)
+        tex(c,r'\mathrm{mod}\;5',(RX,735),48,GREY,old)
+    a=1-ease(t,.863,.901)
+    n=3*ease(t,.597,.706)+3*ease(t,.713,.82)
+    dial(c,n,ease(t,.429,.546),ease(t,.881,.998),True)
+    tex(c,r'\frac{1}{2}\;\equiv',(RX-71,345),92,WHITE,ease(t,.46,.541)*a)
+    tex(c,'?',(RX+107,345),69,WHITE,window(t,.472,.546,.798,.825))
+    tex(c,'3',(RX+107,345),70,TEAL,window(t,.826,.847,.879,.932))
+    tex(c,r'2\cdot\,?\;\equiv\;1',(RX,551),68,WHITE,window(t,.53,.611,.66,.706))
+    tex(c,r'2\cdot3=6\equiv1',(RX,551),68,GOLD,ease(t,.715,.779)*a)
+    tex(c,r'\mathrm{mod}\;5',(RX,735),49,GREY,ease(t,.524,.609)*a)
+    dot(c,(CX,CY),BLACK,153,ease(t,.598,.614)*a,False)
+    tex(c,'+3',(CX-76,CY),66,TEAL,ease(t,.604,.694)*a)
+    tex(c,'+3',(CX+70,CY),66,GOLD,ease(t,.74,.82)*a)
+    accent(c,clock(1),TEAL,ease(t,.795,.879),33)
 
 
 def sweep(c,p,progress,a=1):
+    """Match the scanner's position to the exact column being revealed."""
     d=568/(p-1)
     grid(c,p,d,a)
-    for x,y in points(p):
-        u=ease(progress-.83*x/p,0,.16)
-        dot(c,xy(x,y,p,d),TEAL,min(16,d*.32)*u,u*a)
-    x=226+568*clamp(progress/.83)
-    line(c,(x,217),(x,853),GOLD,4,a*window(progress,0,.06,.83,.99))
-    over=ease(progress,.835,.99)
+    x=226+568*clamp(progress/.81)
+    alpha=a*window(progress,0,.05,.819,.95)
+    line(c,(x,226),(x,844),GOLD,4,alpha)
+    dot(c,(x,217),GOLD,7,alpha)
+    dot(c,(x,853),GOLD,7,alpha)
+    for j,y in points(p):
+        k=progress-.81*j/(p-1)
+        u=ease(k,0,.08)
+        pos=xy(j,y,p,d)
+        dot(c,pos,TEAL,min(16,d*.36)*u,u*a)
+        accent(c,pos,TEAL,ease(k,.01,.147),min(18,d*.4),alpha*.71)
+    over=ease(progress,.834,.98)
     ring(c,(868,166),42,TEAL,3,over*a)
     tex(c,r'\mathcal{O}',(868,166),54,TEAL,over*a)
 
 
 def scan(c,t):
     equation(c)
-    grid(c,squares=window(t,.026,.08,.72,.85))
+    grid(c,squares=window(t,.026,.08,.69,.757))
     hx=(1067,1353,1666)
-    head=window(t,.02,.09,.69,.764)
+    head=window(t,.02,.09,.691,.741)
     for x,txt,col in zip(hx,('x','x^3-4x+1','y'),(GOLD,TEAL,PINK)):
         tex(c,txt,(x,280),52,col,head)
     line(c,(1002,330),(1779,330),GREY,2,head*.74)
-    row_y=(1,3,1,1,4)
-    tex(c,r'4\equiv -1',(RX,625),62,PINK,window(t,.14,.151,.171,.186))
+    # Read across from the square column to each candidate y, then record
+    # the matches in a single row. A grey cross is one failed substitution.
+    tex(c,r'4\equiv -1\ \mathrm{(mod\ }5\mathrm{)}',(RX,625),58,PINK,
+        window(t,.134,.149,.172,.19))
     for j in range(5):
         k=t-(.056+j*.13)
         y=379+j*83
-        u=window(k,0,.03,.118,.14)
-        q=ease(k,.04,.082)
-        line(c,(1002,y+33),(1779,y+33),GOLD,3,u*.78)
-        line(c,xy(j,0),xy(j,4),GOLD,5,u)
-        for x,txt,col,alpha in zip(hx,[j,row_y[j],['1,4',r'\varnothing','1,4','1,4','2,3'][j]],
-                                    [GOLD,TEAL,PINK],[ease(k,0,.023),ease(k,.017,.043),q]):
-            tex(c,txt,(x,y),49,col,alpha*(1-ease(t,.69,.764)))
-        for y0 in range(5):
-            if (j,y0) in points(5):
-                line(c,(201,xy(0,y0)[1]),xy(j,y0),TEAL,3,u*q)
-                dot(c,xy(j,y0),TEAL,16*q,q)
-                ring(c,xy(j,y0),17+30*q,TEAL,3,window(k,.04,.077,.089,.125))
-    ring(c,(868,166),42,TEAL,3,ease(t,.814,.89))
-    tex(c,r'\mathcal{O}',(868,166),54,TEAL,ease(t,.814,.89))
-    # Recount the eight dots by taking them off the grid, one copy at a time.
+        u=window(k,0,.022,.117,.133)
+        hits=[m for m in range(5) if (j,m) in points(5)]
+        rhs=(j**3-4*j+1)%5
+        line(c,(1002,y+33),(1779,y+33),GOLD,3,u*.7)
+        line(c,xy(j,0),xy(j,4),GOLD,5,u*.78)
+        tex(c,j,(hx[0],y),49,GOLD,ease(k,0,.022)*head)
+        tex(c,rhs,(hx[1],y),49,TEAL,ease(k,.012,.038)*head)
+        if not hits:
+            tex(c,r'\varnothing',(hx[2],y),48,PINK,ease(k,.083,.109)*head)
+        for m in range(5):
+            x0,y0=xy(j,m)
+            delay=.032+.011*m
+            q=ease(k,delay,delay+.024)
+            if m in hits:
+                h=hits.index(m)
+                ring(c,(83,y0),28,TEAL,3,u*q)
+                line(c,(200,y0),(x0,y0),TEAL,3,u*q)
+                dot(c,(x0,y0),TEAL,16*q,q)
+                accent(c,(x0,y0),TEAL,ease(k,delay+.009,delay+.065),19)
+                tex(c,m,(hx[2]+(2*h-1)*23,y),49,PINK,q*head)
+                if h:
+                    tex(c,',',(hx[2],y+15),48,PINK,q*head)
+            else:
+                for s in (-1,1):
+                    line(c,(x0-11,y0+s*11),(x0+11,y0-s*11),GREY,3,u*q*.87)
+        if not j:
+            ring(c,xy(0,4),33,PINK,3.6,window(t,.135,.145,.172,.186))
+    extra=ease(t,.822,.877)
+    ring(c,(868,166),42,TEAL,3,extra)
+    tex(c,r'\mathcal{O}',(868,166),54,TEAL,extra)
+    # Count a copy of every actual point, keeping the original on the grid.
+    # The point at infinity is a ninth token in its own group.
+    vis=1-ease(t,.925,.963)
     for j,(x,y) in enumerate(points(5)):
-        z=ease(t,.736+j*.009,.804+j*.009)
-        dot(c,lerp(xy(x,y),(RX-242+57*j,453),z),TEAL,13,
-            ease(z,0,.1)*(1-ease(t,.91,.98)))
-    z=ease(t,.864,.925)
-    dot(c,lerp((868,166),(RX+239,453),z),WHITE,13,
-        ease(z,0,.1)*(1-ease(t,.94,.99)))
-    tex(c,'8',(RX-46,630),78,TEAL,window(t,.754,.826,.91,.97))
-    tex(c,'+1',(RX+213,630),78,WHITE,window(t,.858,.907,.921,.965))
-    tex(c,'N_5=9',(RX,547),83,TEAL,ease(t,.928,.996))
+        z=ease(t,.724+j*.008,.791+j*.008)
+        dst=(RX-286+58*j,453)
+        transfer(c,xy(x,y),dst,z,TEAL,-88,vis,13)
+        dot(c,dst,TEAL,13,vis*ease(z,.91,1))
+    z=ease(t,.853,.902)
+    dst=(RX+248,453)
+    transfer(c,(868,166),dst,z,WHITE,-62,vis,13)
+    dot(c,dst,WHITE,13,vis*ease(z,.91,1))
+    line(c,(RX-301,506),(RX+135,506),TEAL,3,vis*ease(t,.798,.847))
+    line(c,(RX+219,506),(RX+277,506),WHITE,3,vis*ease(z,.75,1))
+    tex(c,'8',(RX-83,601),78,TEAL,vis*ease(t,.777,.824))
+    tex(c,'+',(RX+177,601),69,WHITE,vis*ease(t,.843,.879))
+    tex(c,'1',(RX+248,601),78,WHITE,vis*ease(t,.872,.905))
+    tex(c,'N_5=9',(RX,547),83,TEAL,ease(t,.963,.998))
 
 
 # Start time, duration, and prime index for the scans in paragraph 4.
@@ -312,48 +438,69 @@ def bars(c,t,move=0,baseline=0,ratio=0,focus=None,dim=0,a=1):
 
 
 def primes(c,t):
-    tex(c,EQUATIONS[2],(RX,mix(161,85,ease(t,0,.12))),65,BLUE)
-    tex(c,'N_5=9',(RX,547),83,TEAL,1-ease(t,.01,.11))
+    tex(c,EQUATIONS[2],(RX,mix(145,85,ease(t,0,.128))),63,BLUE)
+    tex(c,'N_5=9',(RX,547),83,TEAL,1-ease(t,.007,.074))
     transitions=(0,)+tuple(s for s,d,j in STOPS)
     for j,(start,end) in enumerate(zip(transitions,transitions[1:]+(1.1,))):
-        if t<start-.04 or t>end:
+        if not start<=t<end:
             continue
-        a=(ease(t,start-.036,start) if j else 1)*(1-ease(t,end-.036,end))
-        u=clamp((t-start)/STOPS[j-1][1]) if j else 1
+        # Remove the old axes before the next numbers occupy their places.
+        a=(ease(t,start,start+.012) if j else 1)*(1-ease(t,end-.012,end))
+        u=clamp((t-start)/(STOPS[j-1][1]*.81)) if j else 1
         sweep(c,PRIMES[j+1],u,a)
-        tex(c,f'p={PRIMES[j+1]}',(CX,131),67,GOLD,a*ease(t,.055,.115))
+        tex(c,f'p={PRIMES[j+1]}',(CX,131),67,GOLD,a*ease(t,.01,.056))
+        ring(c,(1040,264+86*(j+1)),38,GOLD,3,a*window(u,.12,.36,.78,1))
     bars(c,t)
 
 
 def normalize(c,t):
-    # On the five-by-five example, a column contributes zero or two.
-    # A single solution y=0 is possible for other primes.
-    a=window(t,.166,.207,.286,.325)
+    # Move the count chart only after the previous coordinate labels clear.
+    old=1-ease(t,0,.078)
+    if old:
+        sweep(c,29,1,old)
+        tex(c,'p=29',(CX,131),67,GOLD,old)
+    move=ease(t,.071,.209)
+    tex(c,EQUATIONS[2],(RX,mix(85,148,ease(move,.59,1))),63,BLUE,
+        1-ease(t,.551,.606))
+    ratio=ease(t,.458,.606)
+    bars(c,1,move,window(t,.299,.349,.421,.456),ratio)
+
+    # Show the two roots as a pair joined by a vertical segment. The empty
+    # column still has five candidates, but all five remain dark.
+    a=window(t,.17,.205,.286,.315)
     if a:
         for j in range(5):
-            left=RX+118*(j-2)
+            left=RX+114*(j-2)
+            u=ease(t,.183+.013*j,.214+.013*j)
+            ys=[m for m in range(5) if (j,m) in points(5)]
+            if ys:
+                line(c,(left,621-77*ys[0]),(left,621-77*ys[1]),TEAL,4,a*u*.72)
             for m in range(5):
-                u=ease(t,.169+.013*j,.208+.013*j)
-                good=(j,m) in points(5)
-                dot(c,(left,621-77*m),TEAL if good else FAINT,6+9*u*good,a,good)
-            tex(c,2 if j!=1 else 0,(left,715),61,WHITE,a*u)
-
-    move=ease(t,.018,.244)
-    if move<1:
-        sweep(c,29,1,1-ease(t,0,.136))
-        tex(c,'p=29',(CX,131),67,GOLD,1-ease(t,0,.136))
-    tex(c,EQUATIONS[2],(RX,mix(85,161,move)),65,BLUE,1-ease(t,.615,.73))
-    ratio=ease(t,.46,.649)
-    bars(c,1,move,window(t,.302,.36,.436,.511),ratio)
-    tex(c,'p+1',(RX,386),90,WHITE,window(t,.306,.36,.436,.512))
-    tex(c,r'\frac{N_p}{p}',(RX,mix(413,284,ease(t,.68,.771))),117,TEAL,
-        window(t,.449,.537,.882,.987))
+                good=m in ys
+                dot(c,(left,621-77*m),FAINT,7,a,False)
+                if good:
+                    dot(c,(left,621-77*m),TEAL,15,a*u)
+            tex(c,len(ys),(left,715),61,TEAL if ys else GREY,a*u)
+    b=window(t,.313,.352,.415,.449)
+    tex(c,'p+1',(RX,405),90,WHITE,b)
+    for j in range(5):
+        dot(c,(RX-210+75*j,540),TEAL,13,b)
+    tex(c,'+',(RX+155,540),55,WHITE,b)
+    ring(c,(RX+248,540),40,TEAL,3,b)
+    tex(c,r'\mathcal{O}',(RX+248,540),50,TEAL,b)
+    tex(c,r'\frac{N_p}{p}',(RX,436),117,TEAL,window(t,.453,.511,.552,.616))
+    # Raise a new factor from its source row. Each travels horizontally,
+    # then drops into its own slot without crossing any settled fraction.
     for j,(p,n) in enumerate(zip(PRIMES[:3],N[:3])):
-        z=ease(t,.616+j*.09,.707+j*.09)
-        dst=(RX-198+j*198,541)
-        src=(840,202+86*j)
-        tex(c,rf'\frac{{{n}}}{{{p}}}',lerp(src,dst,z),mix(50,111,z),
-            WHITE,ease(z,0,.5))
+        u=t-.592-j*.105
+        z=ease(u,0,.139)
+        x=RX-198+j*198
+        y=202+86*j
+        x1=mix(938,x,ease(u,0,.077))
+        y1=mix(y,541,ease(u,.057,.139))
+        line(c,(920,y),(x1,y),GOLD,2.4,window(u,0,.036,.058,.099)*.55,[5,9])
+        tex(c,rf'\frac{{{n}}}{{{p}}}',(x1,y1),mix(49,111,z),
+            WHITE,ease(z,0,.27))
 
 
 @lru_cache(None)
@@ -411,21 +558,42 @@ def product(c,t):
         if u>.514:
             pts.append(point(p,mix(last,value,ease(u,.514,1))))
     elif t>.872:
-        pts.append(point(mix(29,31,ease(t,.872,.99)),last))
+        pts.append(point(mix(29,30,ease(t,.872,.99)),last))
+    # The first three factors become the first three jumps. Keep the tip
+    # on the actual trace until the staircase catches up with the numbers.
+    k=z*(len(pts)-1)
+    tip=lerp(pts[int(k)],pts[min(len(pts)-1,int(k)+1)],k-int(k))
     path(c,pts,PINK,6,z,z)
-    dot(c,pts[-1],PINK,13,ease(z,.88,1))
+    dot(c,tip,PINK,13,ease(z,.12,.45))
+    active=window(t,.504,.546,.917,.987)
+    line(c,tip,(tip[0],y0),GOLD,2.9,active*.7,[7,9])
+    dot(c,(tip[0],y0),GOLD,7,active)
+    # A bar over one contributes an upward jump, one under it a drop.
+    # The matching gold segment begins at exactly the unit reference.
+    for m,(p,n) in enumerate(zip(PRIMES,N)):
+        a=active*max(0,1-abs(focus-m))
+        y=202+86*m
+        line(c,(456,y),(252+204*n/p,y),GOLD,11,a)
+        dot(c,(252+204*n/p,y),GOLD,10,a)
     for k in range(j):
-        dot(c,point(PRIMES[k],data()[k][3]),PINK,6,z,False)
+        dot(c,point(PRIMES[k],data()[k][3]),PINK,6,ease(z,(2*k+1)/6,(2*k+2)/6) if k<3 else 1,False)
     if t>.504:
         a=window(t,.546,.577,.918,.986)
-        q=j+int(u>=.51)
+        # No integer cutoff represents a partly drawn jump.
+        if j==7:
+            a*=1-ease(u,.522,.85)
+        q=j
         tex(c,rf'\prod_{{p\leq {PRIMES[q]}}}\frac{{N_p}}{{p}}',(RX-147,150),68,GOLD,a)
         tex(c,rf'\approx {data()[q][3]:.2f}',(RX+149,153),64,PINK,a)
     if t>.749:
         # The tick at one now lies to the right of the new factor.
         a=window(t,.749,.819,.92,.994)
-        arrow(c,(456,848),(456,881),GOLD,4,a)
-        ring(c,(840,890),68,GOLD,3,a)
+        line(c,(456,873),(456,907),GOLD,4,a)
+        line(c,(408,873),(408,907),GOLD,4,a)
+        line(c,(771,925),(909,925),GOLD,3.5,a)
+        x,y=point(29,data()[7][3])
+        v=point(29,data()[8][3])[1]
+        arrow(c,(x+29,y),(x+29,v),GOLD,4,a*ease(u if j==7 else 1,.51,1))
 
 
 def small_axes(c,a):
@@ -490,7 +658,7 @@ def intro_plot(c,t):
         pts.append(place(p,last))
         last=data()[j][3]
         pts.append(place(p,last))
-    pts.append(place(31,last))
+    pts.append(place(30,last))
     if k:
         ox,oy=place(0,0)
         line(c,(ox,oy),(mix(x0+w,XMAX,k),oy),GREY,3,
@@ -521,7 +689,7 @@ def plot(c,r,a=1,end=1,guide=0,rank=0,same=0):
             txt = ('1','10')[k] if k<2 else rf'10^{{{k}}}'
             tex(c,txt,(chart_x(10**k),lo+50),45,GREY,a)
         tex(c,'X',(XMAX+61,lo),56,GOLD,a)
-    tex(c,EQUATIONS[r],(313,lo-135),53,col,a)
+    tex(c,EQUATIONS[r],(313,lo-135-70*ease(same,0,.6)),53,col,a)
     tex(c,rf'\mathrm{{rank}}\;{r}',(313,lo-49),51,WHITE,rank*a*(1-ease(same,0,.47)))
     cap=XMIN+end*(XMAX-XMIN)
     track=trace(r)
@@ -549,45 +717,83 @@ def plot(c,r,a=1,end=1,guide=0,rank=0,same=0):
         path(c,points,WHITE,4,guide*a,guide)
         c.restore()
     if same:
-        tex(c,r'N_7=12',(313,lo-49),55,WHITE,ease(same,.49,1)*a)
+        # Mod 7 gives different point sets. Show both of them: the same
+        # number of points needn't mean the same point-by-point picture.
         x=chart_x(7)
         y=chart_y(r,data()[2][r+1])
-        ring(c,(x,y),25,WHITE,3,same*a)
+        line(c,(x,lo-HEIGHT),(x,lo),WHITE,2.5,same*a*.65,[6,9])
+        ring(c,(x,y),24,WHITE,3,same*a)
         dot(c,(x,y),col,9,same*a)
+        b=ease(same,.425,.79)*a
+        for j in range(7):
+            for m in range(7):
+                good=(m*m-j**3+(1 if r==1 else 4)*j-1)%7==0
+                q=(100+22*j,lo-4-22*m)
+                dot(c,q,FAINT,3.6,b,False)
+                if good:
+                    dot(c,q,col,6.9,ease(same,.46+.035*j,.78+.035*j)*a,False)
+        ring(c,(277,lo-125),20,col,2.4,b)
+        tex(c,r'\mathcal{O}',(277,lo-125),27,col,b)
+        tex(c,r'N_7=12',(404,lo-68),53,WHITE,ease(same,.74,1)*a)
 
 
 def investigate(c,t):
     intro_plot(c,t)
-    # Start from the last step already shown (X=31). Each equally spaced
-    # vertical guideline corresponds to a tenfold change in the cutoff.
-    start=log(31)/LIMIT
+    # The last prime included above is 29. Place the initial right edge
+    # at 30, before the prime at 31 can change the product again.
+    start=log(30)/LIMIT
     a=ease(t,.190,.279)
-    end=mix(start,1,ease(t,.281,.744))
+    end=mix(start,1,ease(t,.281,.649))
     if a:
         plot(c,2,a,end)
     if t>.28:
         x=mix(XMIN,XMAX,end)
-        alpha=window(t,.294,.369,.646,.731)
-        line(c,(x,901),(x,317),GOLD,3,alpha*.71,[9,13])
+        alpha=window(t,.294,.369,.612,.663)
+        line(c,(x,901),(x,592),GOLD,3,alpha*.71,[9,13])
+        dot(c,(x,901),GOLD,8,alpha)
     for r in [0,1]:
-        a=ease(t,.637+r*.051,.767+r*.047)
+        a=ease(t,.652+r*.045,.78+r*.041)
         if a:
-            plot(c,r,a,ease(t,.64+r*.047,.852+r*.051))
+            plot(c,r,a,ease(t,.665+r*.041,.86+r*.041))
     tex(c,r'\prod_{p\leq X}\frac{N_p}{p}',(318,323),92,WHITE,
-        window(t,.113,.202,.539,.638))
+        window(t,.113,.202,.546,.638))
+    # One constant horizontal step equals an entire decade of X. Tie each
+    # end of an arrow to the two actual tick marks; leave a faint ruler.
+    rail=1-ease(t,.631,.69)
     for k in range(1,6):
-        a=window(t,.304+k*.043,.334+k*.043,.398+k*.043,.433+k*.043)
-        l,u=chart_x(10**k),chart_x(10**(k+1))
-        arrow(c,(l+5,501),(u-5,501),GOLD,3.5,a)
-        tex(c,r'\times 10',((l+u)/2,441),44,GOLD,a)
+        # Trace, decade ruler and bright band all share one coordinate.
+        decade=6*end-k
+        u=clamp(decade)*ease(t,.278,.329)
+        a=window(decade,-.16,.2,.83,1.23)*rail*ease(t,.278,.314)
+        l,h=chart_x(10**k),chart_x(10**(k+1))
+        if a:
+            paint(c,GOLD,a*.068)
+            c.rectangle(l,424,(h-l)*u,477)
+            c.fill()
+        arrow(c,(l+5,402),(mix(l+5,h-5,u),402),GOLD,4,(.49*rail+.51*a)*u)
+        tex(c,r'\times 10',((l+h)/2,323),54,GOLD,.63*rail*u+.37*a)
+        for x in (l,h):
+            line(c,(x,415),(x,903),GOLD,2.6,.62*a,[6,10])
+            dot(c,(x,901),GOLD,7,a,False)
+    for r in range(3):
+        v=window(t,.849+.026*r,.879+.026*r,.951+.012*r,.975+.012*r)
+        y=chart_y(r,TICKS[r])
+        line(c,(XMIN-9,y),(XMIN+78,y),COLORS[r],5,v)
+        line(c,(XMIN-100,y+26),(XMIN-20,y+26),COLORS[r],3.2,v)
 
 
 def powers(c,t):
     for r in range(3):
-        plot(c,r,guide=ease(t,.016+.142*r,.160+.142*r),
-             rank=ease(t,.493+.043*r,.546+.043*r),
-             same=ease(t,.841,.924) if r else 0)
-    tex(c,r'C\,(\log X)^r',(1194,57),58,WHITE,window(t,.485,.62,.798,.891))
+        t0=.018+.142*r
+        fit=ease(t,t0,t0+.138)
+        rank=ease(t,.509+.042*r,.55+.042*r)
+        same=ease(t,.832,.946) if r else 0
+        plot(c,r,guide=fit,rank=rank,same=same)
+        # Put each growth law in the spot its rank will occupy next.
+        law=('C',r'C\log X',r'C(\log X)^2')[r]
+        b=window(t,t0+.036,t0+.106,.462+.042*r,.505+.042*r)
+        tex(c,law,(313,YBASE[r]-49),52,WHITE,b)
+    tex(c,r'C\,(\log X)^r',(1194,60),58,WHITE,window(t,.485,.62,.798,.891))
 
 
 def draw(c,i,t):

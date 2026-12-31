@@ -1,356 +1,621 @@
-"""From the individual counts to a zero of the continued L-function.
+"""A point-counting experiment, analytic continuation and the order at 1.
 
-All graphs for the three elliptic curves are slices through PARI's continued
-L-function. The grid folds modulo p. The three zooms change the horizontal
-and vertical units together so that changes in slope retain their meaning.
+All three real curves come from the continued L-functions in analytic_data.csv.
+The Taylor coefficients are truncated, not rounded, before the ellipsis.
 """
+from math import log
 from pathlib import Path
 from ink import *
 from residues import points, COLORS, EQUATIONS, window
 
 TABLE = np.loadtxt(Path(__file__).with_name('analytic_data.csv'),delimiter=',',skiprows=1)
+
+
 def val(r,x):
     return np.interp(x,TABLE[:,0],TABLE[:,r+1])
 
 
-def trace(c,p,q,z,col=WHITE,a=1,bend=-86):
-    at = lambda u: (mix(p[0],q[0],u),mix(p[1],q[1],u)+4*bend*u*(1-u))
+def pulse(c,p,t,start,end,col=WHITE,r=13):
+    if start<t<end:
+        z=ease(t,start,end)
+        ring(c,p,r+41*z,col,3.3,(1-z)*sin(pi*z)**.45)
+
+
+def flight(c,u,v,z,col,a=1,bend=-86,r=12):
+    def loc(t):
+        x,y=lerp(u,v,t)
+        return x,y+4*bend*t*(1-t)
     if 0<z<1:
-        for j in range(7):
-            u=z-(7-j)*.023
-            if u>0:
-                dot(c,at(u),col,j+3,a*(j+1)*.068,False)
-    dot(c,at(z),col,13,a)
+        for j in range(8):
+            f=z-.021*(8-j)
+            if f>0:
+                dot(c,loc(f),col,r*(j+2)/11,.42*a*(j+1)/8,False)
+    dot(c,loc(z),col,r,a)
+
+
+def rule(c,p,width,f,color=GREY,a=1):
+    x,y=p
+    if f>0:
+        line(c,(x-width/2,y),(x-width/2+width*f,y),color,3.5,a)
+
+
+def prime_grid(c,n,a=1):
+    side=550/(n-1)
+    def at(x,y):return 1455+(x-(n-1)/2)*side,496-(y-(n-1)/2)*side
+    if a:
+        tex(c,rf'p={n}',(1455,105),60,GOLD,a)
+        for j in range(n):
+            line(c,at(j,0),at(j,n-1),FAINT,1.8,.62*a)
+            line(c,at(0,j),at(n-1,j),FAINT,1.8,.62*a)
+            tex(c,j,at(j,-50/side),36,GREY,a)
+            tex(c,j,at(-50/side,j),36,GREY,a)
+            for k in range(n):
+                hit=(j,k) in points(n)
+                dot(c,at(j,k),BLUE if hit else GREY,8.5 if hit else 4,a if hit else .58*a,False)
+    return at
 
 
 def collapse(c,t):
-    from chord import View, R, PPQ
-    g=View(475,510,158,82,60,970,100,946)
-    u=ease(t,.12,.27)
-    w=ease(t,.661,.772)
-    hide=1-ease(t,.83,.954)
-    p=5 if t<.672 else 7
-    g.graph(c,a=1-.74*ease(t,.75,.96))
-    tex(c,EQUATIONS[2],(502,89),55,BLUE)
-    for pt,color,offs in [(R,GREEN,(-3,-60)),(PPQ,PINK,(-45,81))]:
-        dot(c,g(pt),color,13,u)
-        tex(c,str(pt),g.offset(pt,*offs),51,color,u)
-    def where(j,k,n):
-        return 1440+(j-(n-1)/2)*585/(n-1),515-(k-(n-1)/2)*585/(n-1)
-    for n,alpha in [(5,1-w),(7,w)]:
-        a=alpha*ease(t,.07,.22)
-        if a>0:
-            tex(c,rf'p={n}',(1438,95),54,GOLD,a)
-            for j in range(n):
-                for k in range(n):
-                    dot(c,where(j,k,n),GREY,5,.65*a*hide,False)
-            for pt in points(n):
-                dot(c,where(*pt,n),BLUE,10,.8*a*hide,False)
-            tex(c,rf'N_{n}={len(points(n))+1}',(1437,935-389*(1-hide)),68,TEAL,a*ease(t,.796,.924))
-    for j,(pt,col) in enumerate([(R,GREEN),(PPQ,PINK)]):
-        target=lerp(where(pt[0]%5,pt[1]%5,5),where(pt[0]%7,pt[1]%7,7),w)
-        trace(c,g(pt),target,ease(t,.355+.071*j,.54+.071*j),col,hide*u,-135 if j==0 else 112)
-    ring(c,where(3,1,5),24,GREEN,5,window(t,.535,.58,.662,.699))
-    for pt,col in [(R,GREEN),(PPQ,PINK)]:
-        xy=where(pt[0]%7,pt[1]%7,7)
-        ring(c,xy,28,col,4,w*hide)
+    from chord import View, R, PPQ, P, Q, PP
+    g=View(456,495,151,78,52,1016,157,929)
+    expand=ease(t,.665,.764)
+    hide=ease(t,.866,.986)
+    a=1-hide
+    g.graph(c,a=1-.67*hide)
+    tex(c,EQUATIONS[2],(506,105),56,BLUE,1-.45*hide)
+    anchors=(R,PPQ)
+    cols=(GREEN,PINK)
+    # Replay how we got both points before throwing away their coordinates.
+    ab=window(t,.023,.122,.239,.305)
+    if ab:
+        for q in (P,Q,PP,(-2,-1),(3,4),(-2,1),PPQ):
+            dot(c,g(q),TEAL,10,ab)
+    for n,opacity in [(5,1-expand),(7,expand)]:
+        at=prime_grid(c,n,a*ease(opacity,.493,1))
+        for j,(x,y) in enumerate(anchors):
+            if n==5 and j:continue
+            guide=window(t,.571,.61,.666,.707) if n==5 else window(t,.729,.761,.804,.856)
+            if guide:
+                target=at(x%n,y%n)
+                for edge in (at(x%n,0),at(0,y%n)):
+                    line(c,target,edge,cols[j] if n==7 else WHITE,3,.73*guide,[8,9])
+    center5=prime_grid(c,5,0)(3,1)
+    zoom=ease(t,.075,.266)
+    for pt in (P,Q,(-2,-1),(3,4),PPQ):
+        x,y=pt
+        if zoom<1 and zoom>0:
+            flight(c,g(pt),prime_grid(c,5,0)(x%5,y%5),zoom,TEAL,ab,-94,9)
+    r1=window(t,.297,.387,.475,.542)
+    r2=window(t,.432,.501,.554,.606)
+    if r1:
+        g.secant(c,P,Q,.86*r1,ease(t,.29,.389))
+        for q in (P,Q):dot(c,g(q),WHITE,8,r1)
+    if r2:
+        g.secant(c,PP,Q,.8*r2,ease(t,.425,.494))
+        for q in (PP,Q,(3,4)):dot(c,g(q),WHITE,8,r2)
+        line(c,g((3,4)),lerp(g((3,4)),g(PPQ),ease(t,.481,.545)),PINK,3,r2,[8,7])
+    for j,(pt,col) in enumerate(zip(anchors,cols)):
+        f=ease(t,.306+.14*j,.384+.138*j)
+        x,y=pt
+        dot(c,g(pt),col,13,f)
+        delta=(-5,-144) if j==0 else (-98,82)
+        tex(c,str(pt),g.offset(pt,*delta),52,col,f)
+        to7=prime_grid(c,7,0)(x%7,y%7)
+        z=ease(t,.493+.061*j,.612+.046*j)
+        if z>0:
+            dest=lerp(center5,to7,expand)
+            flight(c,g(pt),dest,z,col,a,111 if j else -138)
+            pulse(c,dest,t,.6+.054*j,.72+.066*j,col)
+    ring(c,center5,23,GREEN,5,window(t,.608,.651,.67,.707))
+    tex(c,'(3,1)',(1455,935),54,WHITE,window(t,.572,.642,.667,.714))
+    for j,(tx,label) in enumerate(((1640,'(5,1)'),(1269,'(3,3)'))):
+        tex(c,label,(tx,935),49,cols[j],window(t,.708,.762,.819,.886))
+    # Collect the eleven affine solutions plus the identity, in order.
+    q=ease(t,.794,.945)
+    if q:
+        tex(c,r'\mathcal{O}',(1834,111),48,TEAL,
+            window(t,.773,.819,.892,.937))
+        for j,pt in enumerate(list(points(7))+[None]):
+            source=prime_grid(c,7,0)(*pt) if pt else (1834,111)
+            end=(1215+96*(j%6),418+88*(j//6))
+            v=ease(t,.817+.006*j,.920+.006*j)
+            flight(c,source,end,v,TEAL if pt else WHITE,q,0,11)
+    tex(c,r'N_7=12',(1455,662),72,TEAL,ease(t,.944,.987))
+
+
+def nine(c,z,alpha=1,phase=0):
+    # The one white marker is the point at infinity.
+    for j in range(9):
+        k=0 if j<5 else 1 if j==5 else 2
+        x=632+j*82+(k-1)*74*z
+        y=245-31*sin(z*pi) if k==2 else 245
+        col=(BLUE,WHITE,GOLD)[k]
+        dot(c,(x,y),col,17,alpha*ease(phase,.019*j,.08+.019*j))
+    for j,(a,b,col,s) in enumerate(((0,4,BLUE,'5'),(5,5,WHITE,'1'),(6,8,GOLD,'3'))):
+        x=632+41*(a+b)+(j-1)*74*z
+        rule(c,(x,303),82*(b-a)+47,z,col,z*alpha)
+        tex(c,s,(x,368),54,col,z*alpha)
 
 
 def factor(c,t):
-    # Keep the numerator, the discrepancy, and the two denominators on
-    # different baselines while the substitution s -> 1 is being made.
-    a=ease(t,.162,.292)
-    b=ease(t,.35,.49)
-    d=ease(t,.553,.685)
-    e=ease(t,.71,.828)
-    f=ease(t,.862,.97)
-    for k in range(9):
-        x=636+k*81
-        y=188-22*sin(pi*a) if k>=6 else 188
-        color=BLUE if k<5 else WHITE if k==5 else GOLD
-        dot(c,(x+(0 if k<5 else 45 if k==5 else 90)*a-45*a,y),
-            color,20,ease(t,.03+k*.016,.102+k*.016))
-    tex(c,r'\frac{9}{5}',(mix(960,438,b),457),106,TEAL,ease(t,.033,.14))
-    tex(c,'9=5+1+3',(960,308),62,WHITE,a*(1-ease(t,.59,.72)))
-    tex(c,'=',(576,462),75,WHITE,b*(1-ease(t,.508,.551)))
-    tex(c,r'\longrightarrow',(563,462),52,WHITE,ease(t,.558,.632))
-    tex(c,'1+', (734,460),73,WHITE,b)
-    for x,old,new,z,col in [(942,r'\frac{3}{5}',r'\frac{3}{5^s}',d,GOLD),
-                             (1287,r'\frac{1}{5}',r'\frac{5}{5^{2s}}',e,BLUE)]:
-        tex(c,old,(x,462-42*z),104,col,b*(1-z))
-        tex(c,new,(x,504-42*z),104,col,z)
-    tex(c,'+',(1095,460),73,WHITE,b)
-    tex(c,'s=1',(956,726),69,PINK,f)
-    tex(c,r'1+\frac{3}{5}+\frac{5}{25}=\frac{9}{5}',(964,891),71,WHITE,f)
+    z=ease(t,.273,.402)
+    fade=1-ease(t,.733,.913)
+    nine(c,z,fade,ease(t,.04,.294))
+    q=ease(t,.294,.407)
+    v=ease(t,.411,.513)
+    g=ease(t,.541,.609)
+    tex(c,r'\frac{9}{5}',(mix(960,439,q),561),101,TEAL,ease(t,.193,.268)*(1-g))
+    tex(c,'=',(572,561),68,WHITE,ease(t,.385,.416)*(1-g))
+    for j,(old,new,x,col) in enumerate([(r'\frac{5}{5}','1',751,BLUE),
+                                       (r'\frac{3}{5}',r'\frac{3}{5^s}',1030,GOLD),
+                                       (r'\frac{1}{5}',r'\frac{5}{5^{2s}}',1323,WHITE)]):
+        # Each fraction keeps its own horizontal column during substitution.
+        swap=(v,ease(t,.606,.711),ease(t,.736,.831))[j]
+        active=ease(t,.352+j*.024,.395+j*.024)
+        tex(c,old,(x-83*g,561-51*swap),99,col,active*(1-ease(swap,0,.51)))
+        tex(c,new,(x-83*g,561+51*(1-swap)),(74,99,99)[j],col,ease(swap,.49,1))
+        if j<2:tex(c,'+',(x+140-83*g,561),66,WHITE,active)
+    for x,at,col in [(947,.588,GOLD),(1240,.719,WHITE)]:
+        rule(c,(x,701),145,ease(t,at,at+.066),col,window(t,at,at+.043,at+.094,at+.148))
+    u=ease(t,.836,.916)
+    tex(c,'s=1',(951,311),67,PINK,u)
+    tex(c,r'1+\frac{3}{5}+\frac{5}{25}',(825,837),89,WHITE,u)
+    tex(c,r'=\frac{9}{5}',(1192,837),89,TEAL,ease(t,.914,.983))
 
 
 def formula(c,t):
-    z=ease(t,.055,.198)
-    tex(c,'a_p=p+1-N_p',(960,158),73,WHITE,z)
-    tex(c,'a_5=5+1-9=-3',(960,318),66,GOLD,ease(t,.21,.35))
-    tex(c,r'1+\frac{3}{5^s}+\frac{5}{5^{2s}}',(960,541),94,BLUE,1-ease(t,.372,.461))
-    tex(c,r'\left(1-\frac{a_p}{p^s}+\frac{p}{p^{2s}}\right)^{-1}',(960,544),86,BLUE,ease(t,.461,.539))
-    q=ease(t,.55,.675)
-    tex(c,r'\prod_{p\ \mathrm{good}}',(463,552),77,WHITE,q)
-    tex(c,r'\prod_{p\ \mathrm{bad}}\left(1-\frac{a_p}{p^s}\right)^{-1}',(1583,545),58,GREY,ease(t,.729,.859))
-    tex(c,r'L(E,s)',(960,875),99,TEAL,ease(t,.864,.974))
+    # Keep the p=5 example above its generalisation. The two product signs,
+    # minus signs and equality sit on one mathematical axis.
+    a=ease(t,.022,.156)
+    b=ease(t,.196,.32)
+    v=ease(t,.673,.85)
+    end=ease(t,.850,.965)
+    tex(c,r'a_p=p+1-N_p',(960,139),72,WHITE,a)
+    tex(c,r'a_5=5+1-9=-3',(960,270),65,GOLD,b)
+    x=960-230*v+87*end
+    tex(c,r'1+\frac{3}{5^s}+\frac{5}{5^{2s}}',(960,526),91,TEAL,
+        1-ease(t,.27,.333))
+    tex(c,r'1-\frac{a_p}{p^s}+\frac{p}{p^{2s}}',(960,526),80,BLUE,
+        window(t,.331,.373,.392,.435))
+    tex(c,r'\frac{1}{1-\frac{a_p}{p^s}+\frac{p}{p^{2s}}}',(960,590),107,BLUE,
+        window(t,.434,.487,.51,.559))
+    prod=ease(t,.551,.608)
+    tex(c,r'\left(1-\frac{a_p}{p^s}+\frac{p}{p^{2s}}\right)^{-1}',
+        (x,577),77,BLUE,prod)
+    tex(c,r'\prod_{p\ \mathrm{good}}',(x-402,605),72,WHITE,ease(t,.58,.649))
+    tex(c,r'\prod_{p\ \mathrm{bad}}',(x+414,605),72,WHITE,v)
+    tex(c,r'\left(1-\frac{a_p}{p^s}\right)^{-1}',(x+726,577),77,GREY,v)
+    tex(c,r'a_p\in\{-1,0,1\}',(1442,882),50,GREY,window(t,.741,.785,.851,.917))
+    tex(c,'L(E,s)=',(184,575),60,TEAL,ease(t,.935,.99))
+    rule(c,(169,658),184,ease(t,.935,.99),TEAL,end)
+    for j,s in enumerate(('3','5','7','11','13',r'\ldots')):
+        f=window(t,.565+.016*j,.616+.016*j,.69,.757)
+        tex(c,s,(695+106*j,876),43,WHITE,f)
+
+
+@lru_cache(None)
+def running():
+    """Products before reciprocation, one convergent case and one at 1."""
+    data=np.loadtxt(Path(__file__).with_name('residues_data.csv'),
+                    delimiter=',',skiprows=1)
+    # For small primes the file contains every step, recovering N_p and a_p.
+    s3=1.
+    prev=1
+    sample=[]
+    for p,_,_,value in data[:14]:
+        n=round(value/prev*p)
+        ap=p+1-n
+        s3*=1-ap/p**3+p/p**6
+        sample.append((p,s3))
+        prev=value
+    # Abscissa of the actual cumulative product is log X.
+    product=tuple((317+1295*log(p/3)/log(1e6/3),871-0.55*y)
+                  for p,_,_,y in data)
+    return sample, product
 
 
 def convergence(c,t):
-    u=ease(t,.163,.38)
-    v=ease(t,.437,.73)
-    tex(c,r'L(E,s)',(960,127),80,TEAL)
-    line(c,(199,448),(1733,448),FAINT,4)
-    line(c,(955,448),(1709,448),TEAL,9,u)
-    ring(c,(955,448),10,TEAL,4,u)
-    for k,s in enumerate([.5,1,1.5,2,2.5]):
-        x=285+335*k
-        tex(c,[r'\frac{1}{2}',r'1',r'\frac{3}{2}',r'2',r'\frac{5}{2}'][k],(x,539),60,WHITE)
-        line(c,(x,433),(x,463),GREY,3)
-    x=620+860*u*(1-v)
-    dot(c,(x,448),GOLD,14)
-    tex(c,'s',(x,375),60,GOLD)
-    tex(c,r's>\frac{3}{2}',(1340,286),68,TEAL,u*(1-v))
-    center=547
-    tex(c,r'\prod_{p\leq X,\ \mathrm{good}}\frac{N_p}{p}',(center,801),80,BLUE,v)
-    from residues import data
-    samples=data()
-    u2=ease(t,.71,.98)
-    path(c,[(954+631*np.log(row[0]/3)/np.log(1e6/3),929-row[3]*.465) for row in samples],
-         PINK,3,v,u2)
-    line(c,(954,929),(1614,929),FAINT,3,v)
-    line(c,(954,930),(954,622),FAINT,3,v)
-    tex(c,r'\log X',(1695,929),44,WHITE,v)
+    large=ease(t,.221,.359)
+    back=ease(t,.449,.614)
+    tex(c,r'L(E,s)',(960,97),73,TEAL)
+    line(c,(185,323),(1739,323),FAINT,4)
+    line(c,(820,323),(1700,323),TEAL,9,large)
+    ring(c,(820,323),10,TEAL,4,large)
+    for k,s in enumerate([r'\frac{1}{2}','1',r'\frac{3}{2}','2',r'\frac{5}{2}','3']):
+        x=270+k*275
+        tex(c,s,(x,401),59,WHITE)
+        line(c,(x,308),(x,338),GREY,3)
+    # The threshold is halfway between 1 and 2.
+    x=545+1100*large*(1-back)
+    dot(c,(x,323),GOLD,14)
+    tex(c,'s',(x,245),55,GOLD)
+    tex(c,r's>\frac{3}{2}',(1209,181),57,TEAL,large*(1-back))
+    pulse(c,(545,323),t,.061,.185,GOLD)
+    pulse(c,(545,323),t,.588,.724,GOLD)
+    samples,path1=running()
+    show=window(t,.166,.297,.479,.603)
+    if show>0:
+        tex(c,r'1-\frac{a_p}{p^3}+\frac{p}{p^{6}}',(962,571),72,WHITE,show)
+        # The differences decay on both sides of 1.
+        rule(c,(959,827),1410,1,GREY,.8*show)
+        for j, (p,f) in enumerate(samples[:9]):
+            x=326+j*157
+            y=827-1330*(f/(samples[j-1][1] if j else 1)-1)
+            a=ease(t,.259+.021*j,.301+.021*j)*show
+            line(c,(x,827),(x,mix(827,y,a)),TEAL,4,a)
+            dot(c,(x,mix(827,y,a)),TEAL,8,a)
+            tex(c,int(p),(x,941),41,GREY,a)
+        tex(c,'1',(201,828),44,GREY,show)
+        tex(c,'p',(202,941),43,GOLD,show)
+    reveal=ease(t,.571,.716)
+    if reveal>0:
+        tex(c,r'\prod_{p\leq X,\ \mathrm{good}}\frac{N_p}{p}',
+            (552,587),66,BLUE,reveal)
+        line(c,(317,880),(1640,880),FAINT,3,reveal)
+        line(c,(317,880),(317,532),FAINT,3,reveal)
+        for j in range(1,7):
+            x=317+1295*log((10**j)/3)/log(1e6/3)
+            tex(c,rf'10^{j}',(x,939),42,GREY,reveal)
+        tex(c,'X',(1710,886),47,GREY,reveal)
+        f=ease(t,.697,.96)
+        # Slide along the shape measured in log X, including the small drops.
+        path(c,path1,PINK,4,reveal,f)
+        k=f*(len(path1)-1)
+        pt=lerp(path1[int(k)],path1[min(int(k)+1,len(path1)-1)],k%1)
+        dot(c,pt,PINK,9,reveal)
 
 
 def geometric(c,t):
-    a=ease(t,.125,.24)
-    b=ease(t,.25,.36)
-    d=ease(t,.59,.737)
-    e=ease(t,.793,.915)
-    tex(c,r'1+x+x^2+x^3+\cdots',(960,114),73,WHITE)
-    ox,oy=655,633
-    pt=lambda x,y:(ox+224*x,oy-107*y)
-    with clip(c,70,250,951,708):
-        line(c,(74,oy),(1021,oy),FAINT,3)
-        line(c,(ox,242),(ox,946),FAINT,3)
-        seq=np.linspace(-2.55,.854,349)
-        path(c,[pt(x,1/(1-x)) for x in seq if -1<x<1],TEAL,6,1,ease(t,0,.18))
-        path(c,[pt(x,1/(1-x)) for x in seq[::-1] if x<=-.99],TEAL,6,1,e)
-        line(c,pt(-1,-3),pt(-1,3.7),GREY,2,d,[9,10])
-        line(c,pt(1,-3),pt(1,3.7),GREY,2,d,[9,10])
-        line(c,pt(.5,0),pt(.5,2*a),GOLD,3,a*(1-b),[8,8])
-        dot(c,pt(.5,2),GOLD,12,a*(1-b))
+    plus=window(t,.102,.194,.283,.333)
+    minus=window(t,.294,.345,.591,.664)
+    formula=ease(t,.649,.736)
+    extend=ease(t,.804,.93)
+    tex(c,r'1+x+x^2+x^3+\cdots',(960,103),71,WHITE)
+    pt=lambda x,y:(684+232*x,673-127*y)
+    axis=ease(t,.036,.146)
+    with clip(c,69,204,946,757):
+        line(c,pt(-2.72,0),pt(1.44,0),FAINT,3,axis)
+        line(c,pt(0,-3),pt(0,4),FAINT,3,axis)
+        path(c,[pt(x,1/(1-x)) for x in np.linspace(-1,.76,210)],TEAL,6,
+             axis,ease(t,.066,.197))
+        path(c,[pt(x,1/(1-x)) for x in np.linspace(-1,-2.52,175)],TEAL,6,1,extend)
+        for x in [-1,1]:
+            line(c,pt(x,-2),pt(x,-.79),GREY,2,formula,[9,10])
+            line(c,pt(x,-.14),pt(x,3.38),GREY,2,formula,[9,10])
+        if plus:
+            line(c,pt(.5,0),pt(.5,2),GOLD,3,plus,[8,8])
+            dot(c,pt(.5,2),GOLD,12,plus)
+    tex(c,r'\frac{1}{2}',pt(.5,-.53),55,GOLD,plus)
     for x in [-2,-1,1]:
-        tex(c,str(x),pt(x,-.43),46,GREY,b if x==-2 else d)
-    tex(c,r'x=\frac{1}{2}',(1452,304),71,GOLD,a*(1-b))
-    tex(c,r'1+\frac{1}{2}+\frac{1}{4}+\cdots=2',(1452,518),63,GOLD,a*(1-b))
-    tex(c,r'x=-2',(1450,308),66,PINK,b)
-    tex(c,'1-2+4-8+16-32+\\cdots',(1452,478),57,PINK,b*(1-d))
-    vals=[1,-1,3,-5,11,-21,43,-85]
-    for j,n in enumerate(vals):
-        pos=(1139+j*87,740-3*n)
-        scale=window(t,.317+.03*j,.350+.03*j,.587,.656)
-        if j:
-            prev=(1139+(j-1)*87,740-3*vals[j-1])
-            line(c,prev,lerp(prev,pos,scale),PINK,4,scale)
-        dot(c,pos,PINK,10,scale)
-    tex(c,r'\frac{1}{1-x}',(1448,550),103,WHITE,d)
-    tex(c,r'\frac{1}{1-(-2)}=\frac{1}{3}',(1450,811),74,TEAL,e)
-    dot(c,pt(-2,1/3),TEAL,13,ease(t,.876,.931))
+        tex(c,str(x),pt(x,-.45),45,WHITE,ease(t,.287,.333) if x==-2 else formula)
+    tex(c,r'x=\frac{1}{2}',(1440,311),78,GOLD,plus)
+    tex(c,r'1+\frac{1}{2}+\frac{1}{4}+\cdots=2',(1440,529),62,GOLD,plus)
+    if plus:
+        # Stack lengths 1, 1/2, 1/4, ... until they reach exactly 2.
+        for k in range(8):
+            a0=1130+618*(1-2**(-k))
+            a1=1130+618*(1-2**(-k-1))
+            f=ease(t,.124+.018*k,.184+.018*k)
+            line(c,(a0,737),(mix(a0,a1,f),737),GOLD if k%2==0 else TEAL,15,plus*f)
+        for x,num in [(1130,'0'),(1439,'1'),(1748,'2')]:
+            line(c,(x,705),(x,769),GREY,3,plus)
+            tex(c,num,(x,824),44,GREY,plus)
+    tex(c,'x=-2',(1450,284),69,PINK,ease(t,.291,.334))
+    tex(c,'1-2+4-8+16-32+\\cdots',(1450,442),54,PINK,minus)
+    if minus:
+        vals=(1,-1,3,-5,11,-21,43,-85)
+        line(c,(1090,703),(1784,703),FAINT,3,minus)
+        for j,n in enumerate(vals):
+            x=1137+j*86
+            y=703-2.8*n
+            f=ease(t,.329+.032*j,.365+.032*j)
+            if j:
+                pt0=(x-86,703-2.8*vals[j-1])
+                line(c,pt0,lerp(pt0,(x,y),f),PINK,4,minus*f)
+            dot(c,(x,y),PINK,8.5,minus*f)
+            tex(c,n,(x,y-60*(1 if n>0 else -1)),36,WHITE,minus*f)
+    tex(c,r'\frac{1}{1-x}',(1440,545),100,WHITE,formula)
+    tex(c,'|x|<1',(683,900),48,TEAL,formula*(1-extend))
+    tex(c,r'\frac{1}{1-(-2)}=\frac{1}{3}',(1440,836),81,TEAL,extend)
+    line(c,pt(-2,0),pt(-2,1/3),GREY,3,extend)
+    dot(c,pt(-2,1/3),TEAL,12,ease(t,.881,.936))
+    pulse(c,pt(-2,1/3),t,.906,1,TEAL)
 
 
 def continuation(c,t):
-    # The disks represent overlapping regions on which a power series
-    # for 1/(1-z) represents the same function. No disk contains z=1.
-    x,y=1234,529
-    u=ease(t,.03,.224)
-    tex(c,r'\frac{1}{1-z}',(1651,148),92,TEAL)
-    line(c,(175,y),(1730,y),FAINT,3,u)
-    line(c,(x,120),(x,944),FAINT,3,u)
+    # D0 is the disk of convergence of the original series. D1 and D2
+    # show smaller subdisks of the new series, avoiding the pole at 1.
+    a=ease(t,.013,.12)
+    l=ease(t,.246,.362)
+    x,y=1256,536
+    unit=380
+    tex(c,r'\frac{1}{1-x}',(1646,153),81,TEAL,1-ease(t,.632,.728))
+    line(c,(120,y),(1775,y),FAINT,3,a)
+    line(c,(x,100),(x,963),FAINT,3,a*l)
     for k in [-2,-1,0,1]:
-        tex(c,str(k),(x+390*k,y+63),47,WHITE,u)
-    for j,(s,r) in enumerate([(0,1),(-.715,.84),(-1.4,.95)]):
-        f=ease(t,.075+j*.19,.235+j*.19)
-        p=(x+s*390,y)
-        col=[TEAL,BLUE,PURPLE][j]
-        if f>0:
-            dot(c,p,col,390*r*f,.10,False)
-            ring(c,p,390*r*f,col,4,.87*f)
-            dot(c,p,col,7,f)
-    dot(c,(x+390,y),RED,12,u)
-    dot(c,(x-780,y),TEAL,13,ease(t,.505,.617))
-    tex(c,r'\frac{1}{3}',(x-780,y-82),73,TEAL,ease(t,.551,.621))
-    v=ease(t,.693,.889)
-    if v>0:
-        paint(c,BLACK,v)
+        tex(c,str(k),(x+unit*k,y+66),48,WHITE,a)
+    dot(c,(x+unit,y),RED,11,a)
+    dot(c,(x-2*unit,y),TEAL,11,a)
+    tex(c,r'\frac{1}{3}',(x-2*unit,y-79),65,TEAL,a)
+    mid=ease(t,.407,.512)
+    ends=ease(t,.636,.739)
+    centers=[]
+    for j,(k,r,z,col) in enumerate(((0,1,l,TEAL),(-.72,.935,mid,BLUE),(-1.43,.84,ends,PURPLE))):
+        if z<=0:continue
+        cx=x+unit*k
+        centers.append((cx,y))
+        rr=r*z*unit
+        dot(c,(cx,y),col,rr,.11,False)
+        ring(c,(cx,y),rr,col,4,.87)
+        dot(c,(cx,y),col,9,z)
+        if j:
+            before=centers[-2]
+            f=mid if j==1 else ends
+            flight(c,before,(cx,y),f,col,1,-94,9)
+            arc=window(t,.522,.552,.631,.684) if j==1 else window(t,.71,.733,.763,.792)
+            if arc:
+                # A shared patch on the two disks is picked out by matched dots.
+                with clip(c,0,0,1920,1080):
+                    c.arc(*before,(1 if j==1 else .935)*unit,0,2*pi)
+                    c.clip()
+                    c.arc(cx,y,rr,0,2*pi)
+                    c.clip()
+                    paint(c,GOLD,.144*arc)
+                    c.paint()
+                    for i in range(-12,13):
+                        for h in range(-8,9):
+                            if h and abs(h)>1:
+                                dot(c,(cx+i*48,y+h*48),GOLD,2.7,.55*arc,False)
+    ux=window(t,.386,.451,.628,.705)
+    tex(c,r'x-x_0',(388,242),60,BLUE,ux)
+    arrow(c,(511,261),(x-.72*unit-27,y-21),BLUE,3,ux,14)
+    f=ease(t,.764,.864)
+    if f>0:
+        paint(c,BLACK,f)
         c.paint()
-        tex(c,'L(E,s)',(960,334),93,TEAL,v)
-        line(c,(300,621),(1622,621),FAINT,3,v)
-        line(c,(1144,621),(1618,621),TEAL,9,v)
-        line(c,(1144,621),(1144-815*ease(t,.842,.999),621),BLUE,8,v)
-        tex(c,r'\frac{3}{2}',(1144,700),72,WHITE,v)
-        tex(c,'1',(778,700),54,WHITE,v)
-        dot(c,(778,621),GOLD,14,ease(t,.89,.951))
+        tex(c,'L(E,s)',(960,303),93,TEAL,f)
+        line(c,(265,582),(1658,582),FAINT,3,f)
+        line(c,(1144,582),(1618,582),TEAL,9,f)
+        z=ease(t,.814,.975)
+        line(c,(1144,582),(1144-829*z,582),BLUE,8,f)
+        tex(c,r'\frac{3}{2}',(1144,662),72,WHITE,f)
+        tex(c,'1',(778,649),56,WHITE,f)
+        dot(c,(778,582),GOLD,14,ease(t,.888,.93))
+        pulse(c,(778,582),t,.904,1,GOLD)
 
 
-def graph(c,r,x,y,scale=1,zoom=1,reveal=1,a=1,h=None,number=False):
+def chart(c,r,x,y,scl=1,zoom=1,reveal=1,a=1,center=0,labels=1,
+          yscale=1,left_inset=0):
     col=COLORS[r]
-    map_xy=lambda s,z:(x+scale*zoom*323*(s-1),y-scale*zoom*316*z)
-    w=273*scale
-    top=319*scale
-    bottom=134*scale
-    with clip(c,x-w,y-top,w*2,top+bottom):
-        line(c,(x-w,y),(x+w,y),GREY,2.6,a)
-        line(c,(x,y-top),(x,y+bottom),GREY,2,a,[6,9])
-        near=.848/zoom
-        ss=np.linspace(1-near,1+near,170)
-        path(c,[map_xy(s,z) for s,z in zip(ss,val(r,ss))],col,6,a,reveal)
-        if h is not None:
-            # A pair of coupled struts shows one and two powers of h.
-            for j,q in enumerate((h,h/2)):
-                p=map_xy(1+q,0)
-                z=map_xy(1+q,val(r,1+q))
-                line(c,p,z,col,6,a*(1 if j else .47))
-                line(c,(x,z[1]),z,col,2.5,a*(1 if j else .67),[7,7])
-                dot(c,z,col,8,a)
-    if number:
-        z0=map_xy(1,val(r,1.))
-        dot(c,z0,WHITE,12,a)
-    tex(c,'1',(x+23,y+46),42,GREY,a)
-    tex(c,'s',(x+w+20,y+9),39,GREY,a)
+    xy=lambda s,z:(x+scl*zoom*327*(s-1),y-scl*zoom*335*z*yscale)
+    w=268*scl
+    top=min(328*scl,y-203)
+    bottom=144*scl
+    if a<=0:return xy
+    with clip(c,x-w+left_inset,y-top,w*2-left_inset,top+bottom):
+        line(c,(x-w,y),(x+w,y),GREY,2.5,.75*a)
+        line(c,(x,y-top),(x,y+bottom),GREY,2,.73*a,[6,9])
+        for j in (-2,-1,1,2):
+            u=x+327*scl*zoom*.25*j
+            line(c,(u,y-7),(u,y+7),FAINT,2,a)
+        ss=np.linspace(1-.84/zoom,1+.84/zoom,241)
+        pts=[xy(s,z) for s,z in zip(ss,val(r,ss))]
+        path(c,pts,col,6,a,reveal)
+        if 0<reveal<1:
+            ix=reveal*(len(pts)-1)
+            dot(c,lerp(pts[int(ix)],pts[int(ix)+1],ix%1),col,8,a)
+        base=xy(1,val(r,1))
+        if center:
+            if r==0:line(c,(x,y),base,col,4,center*a)
+            dot(c,base,WHITE,10,center*a)
+    tex(c,'1',(x+24,y+52),42,GREY,a*labels)
+    tex(c,'s',(x+w+22,y-6),40,GREY,a*labels)
+    return xy
 
 
-def graphs(c,t):
+def triples(c,t):
+    # All three vertical rulers travel together to the same abscissa.
+    u=ease(t,.238,.495)
     for r in range(3):
-        x=350+610*r
-        onset=ease(t,.012+r*.053,.11+r*.054)
-        number=ease(t,.384+.163*r,.507+.163*r)
-        tex(c,EQUATIONS[r],(x,130),52,COLORS[r],onset)
-        graph(c,r,x,601,.97,reveal=ease(t,.013+.048*r,.33+.048*r),a=onset)
-        p=(x,601-val(r,1)*316*.97)
-        dot(c,p,WHITE,11,number)
-        ring(c,p,17+48*number,WHITE,3,4*number*(1-number))
-        tex(c,[r'L(E,1)\approx 0.66','L(E,1)=0','L(E,1)=0'][r],(x,886),53,COLORS[r],number)
+        x=339+610*r
+        col=COLORS[r]
+        visible=ease(t,.01+r*.052,.12+r*.052)
+        read=ease(t,.396+.17*r,.51+.17*r)
+        tex(c,EQUATIONS[r],(x,138),55,col,visible)
+        xy=chart(c,r,x,606,.973,1,ease(t,.009+.047*r,.254+.047*r),visible,read)
+        s=.26+.74*u
+        v=val(r,s)
+        loc=xy(s,v)
+        pos=xy(s,0)
+        f=window(t,.26,.349,.51,.557)
+        if f:
+            line(c,(pos[0],291),(pos[0],724),WHITE,3,.65*f)
+            dot(c,loc,col,12,f)
+        pulse(c,loc,t,.433+r*.177,.55+r*.177,col)
+        tex(c,[r'L(E,1)\approx0.66',r'L(E,1)=0',r'L(E,1)=0'][r],(x,880),55,col,read)
+        if r:
+            rule(c,(x,947),232,ease(t,.872,.96),col,.81)
 
 
 def compare(c,t):
-    u=ease(t,.043,.215)
-    z=1+4*u
-    if u<1:
-        graph(c,0,350-500*u,601,.97,a=1-u,number=True)
-        tex(c,EQUATIONS[0],(350-500*u,130),52,COLORS[0],1-u)
+    # Keep the horizontal and vertical units locked across the two panels.
+    slide=ease(t,.014,.158)
+    leave=1-ease(t,.0,.069)
+    if leave:
+        chart(c,0,339,606,.973,center=1,a=leave)
+        tex(c,EQUATIONS[0],(339,138),55,TEAL,leave)
+        tex(c,r'L(E,1)\approx0.66',(339,880),55,TEAL,leave)
+    z=1+2.6*ease(t,.097,.302)
     for r in (1,2):
-        x=mix(350+610*r,508+899*(r-1),u)
-        y=mix(601,675,u)
-        size=mix(.97,1.35,u)
+        x=mix(339+610*r,(554,1468)[r-1],slide)
+        y=mix(606,546,slide)
         col=COLORS[r]
-        tex(c,EQUATIONS[r],(x,130),52,col)
-        graph(c,r,x,y,size,z,number=True)
-        # Compare heights by magnifying the two bars with the same scale
-        # within each plot. A changing h makes the limiting ratios visible.
-        d=ease(t,.304+.154*(r-1),.448+.154*(r-1))
-        if d>0:
-            h=mix(.114,.022,ease(t,.673,.907))
-            ratio=val(r,1+h/2)/val(r,1+h)
-            ps=[(x+size*z*323*q,y-size*z*316*val(r,1+q)) for q in (h,h/2)]
-            w=ease(t,.59+.047*(r-1),.735+.045*(r-1))
-            for j,q in enumerate((h,h/2)):
-                p=ps[j]
-                line(c,(p[0],y),p,col,5,d)
-                dot(c,p,col,9,d)
-                f=d if j==0 else w
-                base=(x-280+130*j,y-150)
-                top=(base[0],base[1]-269*(1 if not j else ratio))
-                line(c,base,top,col,15,f)
-                tex(c,'h' if not j else 'h/2',(base[0],base[1]+42),41,WHITE,f)
-                line(c,top,p,col,2,.49*f,[6,8])
-            tex(c,r'\times\frac{1}{2}' if r==1 else r'\times\frac{1}{4}',
-                (x,938),72,col,ease(t,.555+.151*(r-1),.676+.151*(r-1)))
+        size=mix(.973,1.37,slide)
+        tex(c,EQUATIONS[r],(x,138),55,col)
+        # Local curvature is visible at this scale, without altering the
+        # aspect ratio or changing the vertical unit of the right panel.
+        xy=chart(c,r,x,y,size,z,center=1,labels=1-ease(t,.281,.39),
+                 left_inset=134*ease(t,.195,.337))
+        tex(c,r'L(E,1)=0',(x,880),55,col,leave)
+        slope=.703357 if r==1 else 0
+        tan=window(t,.099+.107*(r-1),.186+.116*(r-1),.34,.414)
+        if tan:
+            a,b=xy(.835,-.165*slope),xy(1.165,.165*slope)
+            line(c,a,b,WHITE,3.8,tan,[9,8])
+            pulse(c,(x,y),t,.161+.119*(r-1),.293+.118*(r-1),col)
+        h=mix(.189,.135,ease(t,.702,.891))
+        H=val(r,1+h)
+        h2=val(r,1+h/2)
+        ratio=h2/H
+        on=ease(t,.302+.043*(r-1),.427+.026*(r-1))
+        half=ease(t,.423+.105*(r-1),.572+.112*(r-1))
+        if on>0:
+            A=xy(1+h,H)
+            B=xy(1+h/2,h2)
+            line(c,(A[0],y),A,col,5,on)
+            line(c,(x,A[1]),A,col,2.4,on*.71,[7,8])
+            dot(c,A,col,10,on)
+            # Moving measurement point remains on the actual function.
+            pos=h*(1-half*.5)
+            mid=xy(1+pos,val(r,1+pos))
+            line(c,(mid[0],y),mid,WHITE,4,half)
+            line(c,(x,mid[1]),mid,WHITE,2,half*.72,[6,8])
+            dot(c,mid,WHITE,9,half)
+            for j,(pt,a) in enumerate(((A,on),(B,half))):
+                ty=y+53+j*52
+                line(c,(x,ty),(pt[0],ty),col if not j else WHITE,3,a)
+                for xx in (x,pt[0]):line(c,(xx,ty-8),(xx,ty+8),WHITE,2.5,a)
+                tex(c,'h' if j==0 else r'h/2',(pt[0]+53,ty),41,col if not j else WHITE,a)
+            # Copy the observed heights to common rulers to the left.
+            for j,(pt,f) in enumerate(((A,on),(B,half))):
+                base=(x-440+121*j,y-47)
+                top=(base[0],base[1]-(260 if j==0 else 260*ratio))
+                height=lerp(base,top,f)
+                line(c,base,height,col if j==0 else WHITE,16,f)
+                for k in range(5):
+                    yy=base[1]-65*k
+                    line(c,(base[0]-17,yy),(base[0]+17,yy),GREY,2,.65*f)
+                tex(c,'h' if j==0 else r'h/2',(base[0],base[1]+49),41,
+                    col if j==0 else WHITE,f)
+                if 0<f<1:
+                    loc=lerp(pt,top,f)
+                    dot(c,loc,col if j==0 else WHITE,7,sin(pi*f))
+            tex(c,r'\approx\,\frac{1}{2}' if r==1 else r'\approx\,\frac{1}{4}',
+                (x-379,761),73,col,ease(t,.517+.127*(r-1),.624+.127*(r-1)))
+            tex(c,r'L(E,1+h)\ \sim\ '+(r'0.703\ldots\,h' if r==1 else r'1.597\ldots\,h^2'),
+                (x,956),51,col,ease(t,.801,.947))
 
 
 def expansion(c,t):
-    tex(c,'L(E,s)=',(287,172),64,WHITE,ease(t,.0,.115))
+    fade=1-ease(t,.004,.084)
+    if fade>0:
+        for j in (1,2):
+            tex(c,r'L(E,1+h)\ \sim\ '+(r'0.703\ldots\,h' if j==1 else r'1.597\ldots\,h^2'),
+                ((554,1468)[j-1],956),51,COLORS[j],fade)
+    tex(c,'L(E,s)=',(244,167),65,WHITE,ease(t,.0,.12))
+    xs=[591,950,1368]
     for j,s in enumerate(('c_0',r'+\ c_1(s-1)',r'+\ c_2(s-1)^2',r'+\cdots')):
-        tex(c,s,([564,902,1341,1690][j],172),63,WHITE,ease(t,.04+.061*j,.131+.061*j))
+        tex(c,s,((xs+[1722])[j],167),63,WHITE,ease(t,.051+.073*j,.156+.073*j))
+    for j,x in enumerate(xs):
+        q=ease(t,.268+.042*j,.378+.042*j)
+        for start,stop in ((262,337),(479,566),(708,795)):
+            end=min(stop,262+663*q)
+            if end>start:
+                line(c,(x,start),(x,end),FAINT,2,.72*q,[7,9])
     for r,col in enumerate(COLORS):
-        y=388+237*r
-        a=ease(t,.275+.079*r,.412+.079*r)
-        grow=ease(t,.641+.081*r,.768+.081*r)
-        tex(c,EQUATIONS[r],(296,y),47,col,a)
-        for j in range(3):
-            x=[564,902,1341][j]
+        y=401+229*r
+        a=ease(t,.34+.063*r,.46+.063*r)
+        grow=ease(t,.589+.092*r,.717+.092*r)
+        tex(c,EQUATIONS[r],(279,y),49,col,a)
+        for j in range(r+1):
+            x=xs[j]
             if j<r:
-                tex(c,'0',(x,y),52,GREY,a*(1-.64*grow))
-            if j==r:
-                tex(c,[r'0.655\ldots',r'0.703\ldots\,(s-1)',r'1.597\ldots\,(s-1)^2'][j],
-                    (x,y),[48,49,49][j],col,a)
-                w=[107,173,199][j]
-                line(c,(x-w,y+52),(x-w+2*w*grow,y+52),col,3,grow)
-                tex(c,r'+\cdots',(x+w+74,y),43,GREY,a)
-        tex(c,rf'r={r}',(1750,y),62,col,grow)
+                tex(c,'0',(x,y),55,GREY,a*(1-.55*grow))
+            else:
+                expr=[r'0.655\ldots',r'0.703\ldots\,(s-1)',r'1.597\ldots\,(s-1)^2'][j]
+                tex(c,expr,(x,y),49,col,a)
+                w=[107,169,180][j]
+                rule(c,(x,y+54),w*2,grow,col)
+                tex(c,r'+\cdots',(x+w+63,y),42,GREY,a)
+                if 0<grow<1:
+                    dot(c,(x-w+2*w*grow,y+54),col,7,sin(pi*grow))
+        tex(c,rf'r={r}',(1778,y),60,col,grow)
+        pulse(c,(1778,y),t,.709+.09*r,.814+.09*r,col,62)
 
 
 def rank_picture(c,t):
-    a=ease(t,0,.14)
-    tex(c,r'\mathrm{rank}\ E(\mathbb{Q})',(525,154),70,BLUE,a)
+    a=ease(t,.0,.159)
+    tex(c,r'\mathrm{rank}\ E(\mathbb{Q})',(533,154),70,BLUE,a)
     tex(c,r'=',(960,154),69,WHITE,a)
-    tex(c,r'\mathrm{ord}_{s=1}\ L(E,s)',(1399,160),70,PINK,a)
-    x0,y0=500,615
+    tex(c,r'\mathrm{ord}_{s=1}\ L(E,s)',(1408,160),70,PINK,a)
+    x0,y0=513,589
     b=ease(t,.15,.321)
-    k=ease(t,.277,.501)
-    def xy(x,y):
-        return (x0+x*84,y0-y*84)
+    xy=lambda x,y:(x0+x*84,y0-y*84)
+    p=ease(t,.296,.449)
+    q=ease(t,.432,.627)
     for i in range(-4,5):
-        line(c,xy(i,-3),xy(i,3),FAINT,2,.65*k)
+        line(c,xy(i,-3*q),xy(i,3*q),FAINT,2,.70*q)
     for j in range(-3,4):
-        line(c,xy(-4,j),xy(4,j),FAINT,2,.65*(k if j else b))
+        alpha=ease(q,.198*abs(j),.198*abs(j)+.33) if j else p
+        line(c,xy(-4*p,j),xy(4*p,j),FAINT,2,.74*alpha)
         for i in range(-4,5):
-            z=ease(t,.101+.032*abs(i)+.052*abs(j),.203+.032*abs(i)+.052*abs(j))
-            dot(c,xy(i,j),GREY,6,.79*z,False)
-    for u,v,col,s,offset in [(1,0,GOLD,'P',(5,52)),(0,1,PINK,'Q',(-49,0))]:
-        p=xy(u,v)
-        z=ease(t,.383+.124*v,.51+.124*v)
-        arrow(c,xy(0,0),lerp(xy(0,0),p,z),col,6,z,22)
-        tex(c,s,(p[0]+offset[0],p[1]+offset[1]),46,col,z)
+            z=ease(t,.274+.035*abs(i)+.056*abs(j),.375+.035*abs(i)+.056*abs(j))
+            dot(c,xy(i,j),GREY,6,.83*z,False)
+    for u,v,col,s,offset in [(1,0,GOLD,'P',(6,50)),(0,1,PINK,'Q',(-48,0))]:
+        dst=xy(u,v)
+        z=ease(t,.345+.115*v,.438+.115*v)
+        arrow(c,xy(0,0),lerp(xy(0,0),dst,z),col,6,z,22)
+        tex(c,s,(dst[0]+offset[0],dst[1]+offset[1]),46,col,z)
+        pulse(c,dst,t,.433+.107*v,.53+.107*v,col)
+    # A prospective third generator lives on the grid we already had.
+    h=window(t,.557,.638,.756,.874)
+    if h:
+        pos=(xy(0,0),xy(2,0),xy(2,1))
+        for j,(src,dst) in enumerate(zip(pos,pos[1:])):
+            z=ease(t,.564+j*.059,.624+j*.062)
+            line(c,src,lerp(src,dst,z),GOLD if not j else PINK,4,h*z,[6,7])
+        dot(c,pos[-1],GREEN,11,h)
+        tex(c,r'2P+Q',(pos[-1][0]+73,pos[-1][1]-48),43,GREEN,h)
     dot(c,xy(0,0),WHITE,9,b)
-    graph(c,2,1426,718,1.32,1,ease(t,.13,.41),b,number=True)
-    tex(c,'2',(515,962),79,PINK,ease(t,.543,.657))
-    tex(c,r'1.597\ldots\,(s-1)',(1388,962),59,PINK,ease(t,.695,.809))
-    f=ease(t,.741,.943)
-    pos=lerp((514,963),(1579,933),f)
-    tex(c,'2',(pos[0],pos[1]-153*sin(pi*f)),mix(79,45,f),PINK,ease(t,.71,.769))
+    chart(c,2,1420,713,1.29,1,ease(t,.085,.374),b,center=b)
+    tex(c,'2',(515,950),79,PINK,ease(t,.521,.663))
+    tex(c,r'1.597\ldots\,(s-1)',(1377,951),59,PINK,ease(t,.708,.811))
+    f=ease(t,.747,.955)
+    pos=lerp((514,951),(1581,910),f)
+    tex(c,'2',(pos[0],pos[1]-114*sin(pi*f)),mix(79,44,f),PINK,ease(t,.769,.803))
+    pulse(c,(1581,910),t,.939,1,PINK,20)
 
 
 def coefficient(c,t):
-    if t<.249:
+    if t<.197:
         rank_picture(c,1)
-        paint(c,BLACK,ease(t,.014,.246))
+        paint(c,BLACK,ease(t,.007,.191))
         c.paint()
-    a=window(t,.061,.194,.461,.576)
+    a=window(t,.19,.273,.41,.53)
     if a>0:
-        tex(c,r'L(E,s)=',(488,470),73,WHITE,a)
-        tex(c,r'1.597\ldots',(863,470),76,GOLD,a)
-        tex(c,r'(s-1)^2+\cdots',(1329,470),74,PINK,a)
-        line(c,(706,542),(706+318*ease(t,.214,.323),542),GOLD,4,a)
-        tex(c,EQUATIONS[2],(960,279),60,BLUE,a)
+        tex(c,r'L(E,s)=',(488,482),73,WHITE,a)
+        tex(c,r'1.597\ldots',(863,482),76,GOLD,a)
+        tex(c,r'(s-1)^2+\cdots',(1329,482),74,PINK,a)
+        rule(c,(860,555),314,ease(t,.213,.374),GOLD,a)
+        tex(c,EQUATIONS[2],(960,278),61,BLUE,a)
     for r,col in enumerate(COLORS):
-        x=350+610*r
-        b=ease(t,.456+.043*r,.571+.043*r)
-        graph(c,r,x,522,.935,1,1,b,number=True)
-        tex(c,'L(E,1)'+(r'\ne 0' if r==0 else '=0'),(x,728),52,col,b)
-        d=ease(t,.653+.064*r,.754+.064*r)
-        for k in range(-4,5):
-            if r==2:
-                for j in range(-1,2):
-                    dot(c,(x+55*k,902+48*j),col,8,d)
-            elif r==1 or -2<=k<2:
-                dot(c,(x+55*(k if r else k+.5),902),col,8,d)
-        if r:
-            arrow(c,(x+233,902),(x+271,902),col,3,d)
-            arrow(c,(x-233,902),(x-271,902),col,3,d)
+        x=339+610*r
+        b=ease(t,.512+.044*r,.61+.044*r)
+        chart(c,r,x,515,.93,1,b,b,center=b)
+        tex(c,EQUATIONS[r],(x,118),52,col,b)
+        tex(c,'L(E,1)'+(r'\ne 0' if r==0 else '=0'),(x,724),53,col,b)
+        d=ease(t,.612+.087*r,.757+.087*r)
+        pulse(c,(x,515-.93*335*val(r,1)),t,.608+.086*r,.761+.086*r,col)
+        if r==0:
+            for k in range(4):dot(c,(x+(k-1.5)*61,902),col,9,d)
+        else:
+            for k in range(-4,5):
+                for j in range(-r+1,r):
+                    n=ease(d,.1*abs(k)+.096*abs(j),.509+.088*abs(k)+.091*abs(j))
+                    dot(c,(x+55*k,901+52*j),col,7.6,n)
+            for side in (-1,1):arrow(c,(x+side*229,901),(x+side*273,901),col,3.5,d,14)
 
 
 def draw(c,i,t):
-    (collapse,factor,formula,convergence,geometric,continuation,graphs,
+    (collapse,factor,formula,convergence,geometric,continuation,triples,
      compare,expansion,rank_picture,coefficient)[i](c,t)

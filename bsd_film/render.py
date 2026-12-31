@@ -1,11 +1,33 @@
 """Render a film section at its narration pace from the timing map."""
 from fractions import Fraction
+import ctypes
+import ctypes.util
+import sys
 import importlib
 from time import monotonic
 
 import av
 import cairocffi as cairo
 from ink import ease, paint, BLACK
+
+
+def _converter():
+    """Use libyuv when installed, with a portable FFmpeg fallback."""
+    library = ctypes.util.find_library("yuv") if sys.byteorder == "little" else None
+    if library is None:
+        v = av.video.reformatter.VideoReformatter()
+        return lambda frame: v.reformat(frame, format='yuv420p', threads=1)
+    to_i420 = ctypes.CDLL(library).ARGBToI420
+    to_i420.argtypes = [ctypes.c_void_p, ctypes.c_int]*4 + [ctypes.c_int]*2
+
+    def convert(frame):
+        yuv = av.VideoFrame(frame.width, frame.height, 'yuv420p')
+        args = [i for plane in (frame.planes[0], *yuv.planes)
+                for i in (plane.buffer_ptr, plane.line_size)]
+        if to_i420(*args, frame.width, frame.height):
+            raise ValueError('RGB to YUV conversion failed')
+        return yuv
+    return convert
 
 
 def render(name, durations, out, width=1920, fps=30, step=1):
@@ -21,7 +43,7 @@ def render(name, durations, out, width=1920, fps=30, step=1):
                       'x264-params':'keyint=120:scenecut=0:bframes=0'}
     clock = 0
     pending = {}
-    convert = av.video.reformatter.VideoReformatter()
+    convert = _converter()
     frame = av.VideoFrame(width,stream.cctx.height,'bgra')
     plane = frame.planes[0]
     surface = cairo.ImageSurface.create_for_data(
@@ -43,7 +65,7 @@ def render(name, durations, out, width=1920, fps=30, step=1):
                     paint(c,BLACK,fade)
                     c.paint()
             surface.flush()
-            video = convert.reformat(frame,format='yuv420p',threads=1)
+            video = convert(frame)
             video.pts = clock
             video.time_base = Fraction(1,fps)
             video.duration = min(step,total-j)
