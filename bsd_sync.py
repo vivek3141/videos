@@ -43,6 +43,31 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# Docs exports native subscripts and powers in their own Word runs. Use
+# the equivalent single characters in plain-text captions so that neither
+# the exponent nor the index disappears when the styling is removed.
+SCRIPT_MAP = {
+    "subscript": str.maketrans("0123456789pnmxkri+-", "₀₁₂₃₄₅₆₇₈₉ₚₙₘₓₖᵣᵢ₊₋"),
+    "superscript": str.maketrans("0123456789nsr+-", "⁰¹²³⁴⁵⁶⁷⁸⁹ⁿˢʳ⁺⁻"),
+}
+
+
+def paragraph_value(para):
+    pieces = []
+    for run in para.findall(".//{*}r"):
+        text = "".join(t.text or "" for t in run.findall(".//{*}t"))
+        align = run.find("./{*}rPr/{*}vertAlign")
+        if align is not None and text:
+            role = next((v for k, v in align.attrib.items() if k.endswith("}val")), None)
+            if role in SCRIPT_MAP:
+                table = SCRIPT_MAP[role]
+                require(all(ord(c) in table or c.isspace() for c in text),
+                        f"Missing {role} equivalent in caption for {text!r}")
+                text = text.translate(table)
+        pieces.append(text)
+    return "".join(pieces).strip()
+
+
 def recording(docx):
     """The first three paragraphs are the title, byline and date. Skip section headings."""
     speech, layout, pictures = [], [], []
@@ -55,7 +80,7 @@ def recording(docx):
             role = ""
             if style is not None:
                 role = next(v for k, v in style.attrib.items() if k.endswith("}val"))
-            text = "".join(t.text or "" for t in para.findall(".//{*}t")).strip()
+            text = paragraph_value(para)
             if text:
                 layout.append((role, text))
                 if len(layout) > 3 and not role.startswith("Heading"):

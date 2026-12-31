@@ -11,15 +11,14 @@ from zipfile import ZipFile
 
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
-from bsd_sync import EXCERPTS, recording, require
+from bsd_sync import EXCERPTS, paragraph_value, recording, require
 
 
 def paragraph_text(docx):
     """A spoken paragraph corresponds to a single draw() index."""
     with ZipFile(docx) as doc:
         root = ElementTree.fromstring(doc.read("word/document.xml"))
-    texts = [''.join(t.text or '' for t in p.findall('.//{*}t')).strip()
-             for p in root.findall('.//{*}p')]
+    texts = [paragraph_value(p) for p in root.findall('.//{*}p')]
     return [t for t in texts if t][3:]
 
 

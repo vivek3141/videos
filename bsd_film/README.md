@@ -31,7 +31,7 @@ All animation lettering passes through pdfLaTeX. The formulas use Computer Moder
 
 On the first render, typeset.py stores cropped, high-resolution masks under ~/.cache/bsd-film/tex. Set BSD_TEX_CACHE to use a different directory. Each full expression is typeset before assigning colors to its terms. Use display fractions for large equations and inline fractions for small labels. After changing an expression in instruments.formula, inspect the term boundaries at HD resolution.
 
-The recording copy uses inline symbols. edit.py keeps the two operands of a relation or binary operation together when breaking captions. The MP4 includes selectable player-rendered text. The last command builds BSD-Review.mkv with selectable bitmap captions typeset by pdfLaTeX. Use a player with PGS support, such as VLC, to view the exact type. Both review files carry the original video stream.
+The recording copy uses inline symbols with native Google Docs superscripts and subscripts. bsd_sync.py preserves these as single characters when extracting the plain caption text from Word runs. edit.py keeps the two operands of a relation or binary operation together when breaking captions. The MP4 includes selectable player-rendered text. The last command builds BSD-Review.mkv with selectable bitmap captions typeset by pdfLaTeX. Use a player with PGS support, such as VLC, to view the exact type. Both review files carry the original video stream.
 
 ## From gallery to graph
 
