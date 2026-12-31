@@ -67,7 +67,7 @@ SUP = '['+''.join(SUPERSCRIPTS)+']+'
 SUB = '['+''.join(SUBSCRIPTS)+']+'
 # In prose, a, I and A are generally words. In a clause of the form
 # "a = 1" or "a and b" they can also be mathematical variables.
-ATOM = (r"(?:\d*(?:ax|bx|mx|[mn][PQ]|[A-Za-zℚℤℝℂπθαβγ])|\d+(?:\.\d+)?|[½¼¾∞])"
+ATOM = (r"(?:\d*(?:ax|bx|mx|by|[mn][PQ]|[A-Za-zℚℤℝℂπθαβγ])|\d+(?:\.\d+)?|[½¼¾∞])"
         rf"(?:{SUP}|{SUB})*")
 TERM = rf"(?:√?{ATOM})"
 TOKEN = re.compile(
@@ -108,6 +108,10 @@ def latex(text):
     for m in TOKEN.finditer(text):
         if pending and text[pending[-1].end():m.start()].strip():
             flush()
+        if m[0] == 'by' and not (pending and pending[-1][0] in ('+', '−', '=')):
+            # In ax + by + c, b and y are variables. Elsewhere, by is prose.
+            flush()
+            continue
         if m[0] in ('I', 'A', 'a'):
             before = text[:m.start()].rstrip()
             after = text[m.end():].lstrip()
