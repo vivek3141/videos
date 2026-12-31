@@ -1,13 +1,11 @@
 """Opening images and the transition from polynomial roots to rational points.
 
 Rebuild the paper textures with Poppler and the cited rank preprint:
-    python opening.py proposal.pdf /path/to/paper
+    python opening.py proposal.pdf /path/to/paper --strong strong.pdf
 Use BSD_PAPER=/path/to/paper when rendering to include the paper montage.
 """
 import argparse
-from functools import lru_cache
-from math import cos, exp, pi, sin, sqrt
-import os
+from math import cos, pi, sin, sqrt
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -43,76 +41,17 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('pdf',type=Path)
     parser.add_argument('dest',type=Path)
+    parser.add_argument('--strong',type=Path,help='strong-conjecture preprint')
     options=parser.parse_args()
     pages(options.pdf,options.dest)
+    if options.strong:
+        run(['pdftoppm','-singlefile','-f','1','-l','1','-scale-to','2048',
+             '-png',str(options.strong),str(options.dest/'strong')],check=True)
 
 
 from chord import View, EQ, P, Q, PQ
 
-_ASSETS=Path(os.getenv('BSD_PAPER',Path(__file__).resolve().parent/'paper'))
-
-
-@lru_cache(None)
-def image_page(file):
-    return cairo.ImageSurface.create_from_png(str(_ASSETS/(file+'.png')))
-
-
-def project(c,file,center,w,rot=0,a=1):
-    if a<=0:
-        return
-    surf=image_page(file)
-    W,H=surf.get_width(),surf.get_height()
-    c.save()
-    c.translate(*center)
-    c.rotate(rot)
-    c.scale(w/W,w/W)
-    c.translate(-W/2,-H/2)
-    if file!='all':
-        c.rectangle(-2,-2,W+4,H+4)
-        paint(c,BLACK,.96*a)
-        c.fill()
-    c.rectangle(0,0,W,H)
-    c.clip()
-    c.set_source_surface(surf,0,0)
-    c.paint_with_alpha(a)
-    c.restore()
-
-
-def paper(c,t):
-    if not .285<t<1.065:
-        return
-    fade=1-ease(t,.981,1.063)
-    if not (_ASSETS/'all.png').exists():
-        tex(c,r"\mathrm{rank}\,E(\mathbb{Q})=\mathrm{ord}_{s=1}L(E,s)",
-            (960,540),80,WHITE,ease(t,.307,.388)*fade)
-        return
-    # Bring the actual title into focus, then pull back far enough for the
-    # entire first page to fit. Occlude the old diagram with opaque paper.
-    slide=ease(t,.49,.656)
-    retreat=ease(t,.716,.846)
-    w=mix(1920+64*ease(t,.338,.52),595,slide)*exp(-3.19*retreat)
-    y=mix(1247+33*ease(t,.338,.52),535,slide)+1080*(1-ease(t,.285,.365))
-    if t<.849:
-        for j in range(7,0,-1):
-            spread=ease(t,.529+.012*j,.661+.008*j)*(1-ease(t,.718,.793))
-            if spread:
-                for sign in [-1,1]:
-                    k=j*sign
-                    pos=(960+w*k*.128*spread,y+w*j*j*.0028*spread)
-                    project(c,'p'+str(2*j-(sign==1)),pos,w,k*.044*spread)
-        project(c,'p0',(960,y),w,a=1-ease(t,.812,.848))
-    if t<=.782:
-        return
-    # These are all 896 pages, in order. The array opens out from the
-    # shrinking folio in pairs of columns, then rests at reading scale.
-    u=ease(t,.782,.905)
-    pitch=31.3
-    width=56*pitch
-    height=width*(16*115)/(56*67)
-    center=(960,540-49*ease(t,.812,.906))
-    with clip(c,960-width*u/2,0,width*u,1080):
-        project(c,'all',center,width,a=.89*fade*ease(t,.782,.837))
-    tex(c,r"56\times16=896",(960,991),51,WHITE,ease(t,.892,.931)*fade)
+from timeline import lead, leave_library, glow, poly
 
 
 def reflection(c,v,start,end,z,a,col):
@@ -125,32 +64,6 @@ def reflection(c,v,start,end,z,a,col):
             u=lerp(p,q,k)
             line(c,offset(u,-11,0),offset(u,11,0),col,3,a*ease(z,k,k+.1))
     return lerp(p,q,z)
-
-
-def lead(c,t):
-    if t<.365:
-        v=View(874,540,257,167,90,1830,56,1024)
-        v.graph(c,.68+.32*ease(t,0,.049))
-        # Rotate the line about P. Its two other intersections solve a
-        # quadratic, so the moving points remain on the cubic even in flight.
-        def through(u):
-            m=.475*(1-ease(u,.083,.215))-.639*sin(pi*ease(u,.094,.22))
-            d=sqrt(m**4+8*m+16)
-            return tuple((x,1+m*x) for x in ((m*m+d)/2,(m*m-d)/2))
-        q,r=through(t)
-        v.secant(c,P,q,.86,ease(t,.013,.091))
-        for j,col in enumerate([PINK,GREEN]):
-            tail=[v(through(max(0,t-.001*k))[j]) for k in range(24,-1,-1)]
-            for k in range(0,24,4):
-                path(c,tail[k:k+5],col,6+5*k/24,.16+.40*k/24)
-        dot(c,v(P),GOLD,14)
-        dot(c,v(q),PINK,14,ease(t,.028,.051))
-        z=ease(t,.223,.283)
-        end=(r[0],-r[1])
-        pos=reflection(c,v,r,end,z,1,GREEN)
-        dot(c,pos,GREEN,14,ease(t,.07,.09))
-        pulse(c,v(end),ease(t,.277,.319),GREEN)
-    paper(c,t)
 
 
 def finite_cloud(c,x,y,p,side,t,a):
@@ -168,8 +81,7 @@ def finite_cloud(c,x,y,p,side,t,a):
 
 
 def anticipation(c,t):
-    if t<.065:
-        paper(c,1+t)
+    leave_library(c,t)
     # Separate the two sides before posing the same equality visually.
     for s,p,col,start in [(r"\mathrm{rank}\,E(\mathbb{Q})", (631,526),GOLD,.055),
                          ("=",(933,527),WHITE,.083),
@@ -185,6 +97,22 @@ def anticipation(c,t):
     if show:
         tex(c,EQ,(mix(960,490,move),84),57,WHITE,show)
         v.graph(c,ease(t,.212,.308),show)
+        # Reprise the needle dial. A moving pencil of secants leaves just
+        # the horizontal line through P. Every light is an actual root.
+        fan=gate(t,.264,.291,.319,.362)
+        if fan:
+            for j in range(-7,8):
+                m=.062*j*(1-ease(t,.31,.364))
+                D=sqrt(m**4+8*m+16)
+                x1,x2=(m*m-D)/2,(m*m+D)/2
+                p=v((x1,1+m*x1))
+                q=v((x2,1+m*x2))
+                w=fan*ease(t,.265+.004*abs(j),.294+.004*abs(j))
+                if j:
+                    line(c,p,q,TEAL,1.8,.32*w)
+                    for dotpos in (p,q):
+                        dot(c,dotpos,TEAL,4.9,.8*w,False)
+            glow(c,v(P),74,GOLD,.34*fan)
         # Pick up the horizontal line from the first shot, then pivot
         # around P to send the reflected point through the construction again.
         swing=ease(t,.427,.508)
@@ -240,6 +168,17 @@ def anticipation(c,t):
     pulse(c,tip,ease(t,.829,.868),PINK,a2)
     tex(c,r"\mathrm{rank}\,E(\mathbb{Q})=2",(516,139),59,GOLD,a*ease(t,.789,.827))
     tex(c,r"L(E,s)\approx 1.60(s-1)^2",(1421,139),58,PINK,a2*ease(t,.837,.872))
+    # The added point on the oval-and-branch plot has address (2,1)
+    # here. Show it by tracing the two components of its route.
+    route=gate(t,.896,.924,.952,.99)
+    if route:
+        step=ease(t,.892,.931)*3
+        z=g(min(2,step),max(0,step-2))
+        line(c,g(0,0),g(min(2,step),0),GOLD,5,route)
+        if step>2:
+            line(c,g(2,0),z,PINK,5,route)
+        dot(c,z,GREEN,11.5,route)
+        pulse(c,g(2,1),ease(t,.928,.961),GREEN,route)
     # Demonstrate the two independent steps. Two symmetric values converge
     # to a level tangent at the zero. The chord is horizontal by symmetry.
     for i,j,col,start in [(1,0,GOLD,.847),(0,1,PINK,.874)]:
@@ -269,11 +208,23 @@ def product(c,t,a):
     idx=min(3,int(u))
     row,col=divmod(idx,2)
     z=u-idx
+    # Reuse the three colors of the AlphaEvolve study. The selected row
+    # and column are precisely the two strips that meet on the output cell.
     for x in [452,885,1468]:
         bracket(c,x,511,a)
     tex(c,"=",(1170,511),80,WHITE,a)
     pos=lambda x,i,j:(x+(j-.5)*132,511+(i-.5)*133)
     hot=a*gate(z,0,.13,.86,1)
+    for x,y,w,h,colr in [(452,pos(452,row,0)[1],238,96,GOLD),
+                           (pos(885,0,col)[0],511,96,238,PINK)]:
+        f=hot*(.29+.71*sin(pi*z))
+        paint(c,colr,.137*f)
+        c.rectangle(x-w*.5,y-h*.5,w,h)
+        c.fill()
+        for sx in [-1,1]:
+            for sy in [-1,1]:
+                pt=(x+sx*w*.5,y+sy*h*.5)
+                path(c,[offset(pt,-sx*16,0),pt,offset(pt,0,-sy*16)],colr,2.5,.8*f)
     for i in range(2):
         for j in range(2):
             tex(c,str(X[i][j]),pos(452,i,j),69,GOLD if i==row else WHITE,a)
@@ -333,6 +284,14 @@ def wire(c,t,alpha):
             strength=points[j+2,2]
             path(c,points[j:j+6,:2].tolist(),col,w*(.63+.49*strength),
                  alpha*a*strength)
+    # Emissive bands on the near side of the plasma. Unlike a projected
+    # disk, the bands leave the central aperture unlit as the torus opens.
+    if opening:
+        us=np.linspace(0,2*pi,61)
+        core=project_mesh(us,np.zeros_like(us))
+        for k in range(0,60,2):
+            p=core[k]
+            glow(c,p[:2],154,TEAL,.090*opening*alpha*p[2],.75)
     theta_range=np.linspace(0,2*pi,121)
     lat=np.linspace(-lat_max,lat_max,81)
     for k in range(-11,12):
@@ -347,6 +306,17 @@ def wire(c,t,alpha):
             pts=project_mesh(u,2.5*u+k*2*pi/3+5*t)
             trace(pts,col,5,ease(v,0,.01))
             dot(c,pts[-1,:2],col,9,alpha*ease(v,0,.01)*(.42+.58*pts[-1,2]))
+            if v>.24:
+                # Six travelling charges and their fading wakes, occluded
+                # by the back half of the projected field.
+                u=(np.arange(6)*2*pi/3+39*t)%(4*pi)
+                q=u[u<v*4*pi]
+                for l in range(5,-1,-1):
+                    angle=q-.019*l
+                    probes=project_mesh(angle,2.5*angle+k*2*pi/3+5*t)
+                    for x,y,lum in probes:
+                        dot(c,(x,y),WHITE if not l else col,6-l*.85,
+                            alpha*lum*ease(v,.24,.35)*(1-l/6),False)
 
 
 def applications(c,t):
@@ -375,11 +345,22 @@ def applications(c,t):
         path(c,[p(x-.07,0),p(x-.07,.07),p(x,.07)],GOLD,3,tri)
         line(c,p(0,0),q,WHITE,4,tri)
         dot(c,q,GOLD,13,a*ease(t,.094,.127))
-        b=a*ease(t,.207,.251)
+        b=a*gate(t,.207,.251,.303,.334)
         tex(c,r"\frac{3}{5}",offset(p(.3,0),0,69),61,GOLD,b)
         tex(c,r"\frac{4}{5}",offset(p(.6,.29),55,0),61,GOLD,b)
         tex(c,r"\left(\frac{3}{5}\right)^2+\left(\frac{4}{5}\right)^2=1",
             (1427,649),65,GOLD,a*ease(t,.264,.301))
+        # Copy the right triangle around the unit circle. The reflected
+        # triangles exchange their short and long sides at each step.
+        corners=[(3,4),(4,3),(4,-3),(3,-4),(-3,-4),(-4,-3),(-4,3),(-3,4)]
+        for j,(u,v) in enumerate(corners):
+            f=a*gate(t,.306+.011*j,.324+.011*j,.424,.455)
+            p0,p1=p(u/5,v/5),p(u/5,0) if j%2==0 else p(0,v/5)
+            poly(c,[p(0,0),p1,p0],TEAL,.05*f)
+            line(c,p(0,0),p0,TEAL,2,.65*f)
+            line(c,p1,p0,TEAL,2,.5*f,[6,6])
+            w,z=corners[(j+1)%8]
+            line(c,p0,p(w/5,z/5),TEAL,2.2,.69*f)
         # Symmetry gives seven other rational points for free.
         for j,(i,k) in enumerate([(4,3),(4,-3),(3,-4),(-3,-4),(-4,-3),(-4,3),(-3,4)]):
             step=.309+.012*j
@@ -413,6 +394,14 @@ def roots(c,t):
             a*ease(t,.104,.167))
         for j in [-1,1]:
             p=g(j,0)
+            # Trace each branch down to its intersection. The horizontal
+            # slice leaves two tracks that land on exactly the same axis.
+            u=ease(t,.069,.169)
+            qx=sqrt(1+2.26*(1-u))
+            h=gate(t,.073,.099,.17,.235)
+            point=g(j*qx,2.26*(1-u))
+            dot(c,point,GOLD,10,h)
+            line(c,point,g(0,2.26*(1-u)),GOLD,3,.65*h,[8,8])
             start=.169+.022*j
             dot(c,p,GOLD,13,a*ease(t,start,start+.026))
             pulse(c,p,ease(t,start+.014,start+.06),GOLD,a)
@@ -438,6 +427,8 @@ def roots(c,t):
     frac=(center,372)
     tex(c,r"\frac{p}{q}",frac,57,WHITE,mark*ease(t,.397,.444))
     nums=[(-1,"-1"),(-.5,r"-\frac{1}{2}"),(1,"1"),(.5,r"\frac{1}{2}")]
+    # An initially dark set of four test positions is printed directly
+    # on the number line. Each algebraic candidate travels to its own mark.
     for j,(x,s) in enumerate(nums):
         q=(center+176*(j-1.5),556)
         enter=b*ease(t,.437+.025*j,.488+.025*j)
@@ -445,18 +436,27 @@ def roots(c,t):
         verdict=ease(u,.64,.86)
         col=(GREEN if j==3 else RED) if verdict>.5 else GOLD
         tex(c,s,q,58,col,enter)
+        p=g(x,0)
+        ring(c,p,9,GOLD,2.5,enter*(1-verdict))
         if not u:
             continue
-        p=g(x,0)
+        flight=ease(u,0,.22)
+        if j<3 and flight<1:
+            carry(c,offset(q,-27,-46),p,93,flight,GOLD,enter,7.3)
         if j<3:
             # Draw the full signed residual, including f(-1)=-6.
             dest=g(x,f(x))
             glow=b*gate(u,0,.13,.82,1)
-            v=ease(u,.07,.58)
+            v=ease(u,.19,.58)
             line(c,p,lerp(p,dest,v),RED,3.5,glow,[8,7])
             dot(c,p,GOLD,10,glow)
             dot(c,lerp(p,dest,v),RED,10,glow*v)
             dot(c,dest,RED,7,b*verdict*.55)
+            # Keep the failed trials as faint signed distances. The only
+            # candidate with no gap from its curve point is the last one.
+            line(c,p,dest,RED,2.4,.43*verdict*b,[6,8])
+            for pos in (p,dest):
+                line(c,offset(pos,-11,0),offset(pos,11,0),RED,2.5,.78*verdict*b)
             line(c,offset(q,-42,51),offset(q,-42+84*verdict,51-102*verdict),RED,4,enter*verdict)
         else:
             carry(c,offset(q,-48,-55),p,126,ease(u,0,.72),GREEN,b)

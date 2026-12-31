@@ -6,6 +6,8 @@ The Taylor coefficients are truncated, not rounded, before the ellipsis.
 from math import log
 from pathlib import Path
 from ink import *
+from instruments import axle, rod
+from paintings import light, gild, box, polygon, grad, BRASS, GILT
 from residues import points, COLORS, EQUATIONS, window
 
 TABLE = np.loadtxt(Path(__file__).with_name('analytic_data.csv'),delimiter=',',skiprows=1)
@@ -39,6 +41,50 @@ def rule(c,p,width,f,color=GREY,a=1):
         line(c,(x-width/2,y),(x-width/2+width*f,y),color,3.5,a)
 
 
+def setting(c,p,r,col,a):
+    """Glass counters on the abacus and on the measuring scales."""
+    if a<=0:return
+    x,y=p
+    light(c,x,y,2.2*r,2.2*r,col,a*.25)
+    field=cairo.RadialGradient(x-.36*r,y-.38*r,.08*r,x,y,r)
+    for j,color in ((0,'#ffffff'),(.18,col),(.64,col),(1,'#152833')):
+        field.add_color_stop_rgba(j,*rgb(color),a)
+    c.arc(*p,r,0,2*pi)
+    c.set_source(field)
+    c.fill()
+    ring(c,p,r,col,1.7,a*.9)
+    dot(c,(x-.32*r,y-.34*r),WHITE,r*.19,.89*a,False)
+
+
+def strip(c,x,y,w,col,a):
+    if a<=0:return
+    for offset,clr,power in [(4,BLACK,1),(2,col,.45),(0,col,1),(-2,WHITE,.9)]:
+        line(c,(x,y+offset),(x+w,y+offset),clr,3.5,a*power)
+
+
+def cabinet(c,a,flip):
+    # The contact sheet actually turns about its centre as p changes.
+    if a<=0:return
+    sx=abs(cos(pi*flip))
+    center=1455
+    with layer(c,a):
+        c.save()
+        c.translate(center,496)
+        c.scale(max(.012,sx),1)
+        box(c,-362,-318,691,681,grad((-363,-284),(334,373),
+            '#153544','#061523','#0c2129','#060c15'))
+        for j,w in enumerate([0,8]):
+            path(c,[(-362+w,-318+w),(329-w,-318+w),(329-w,363-w),
+                    (-362+w,363-w),(-362+w,-318+w)],(BRASS,GILT)[j],3-j,.81)
+        for x in (-344,311):
+            for y in (-300,345):
+                gild(c,x,y,6)
+        c.restore()
+        for sign in [-1,1]:
+            y=496+(-322 if sign<0 else 368)
+            axle(c,(1455,y),13,TEAL,pi*flip)
+
+
 def prime_grid(c,n,a=1):
     side=550/(n-1)
     def at(x,y):return 1455+(x-(n-1)/2)*side,496-(y-(n-1)/2)*side
@@ -70,8 +116,14 @@ def collapse(c,t):
     if ab:
         for q in (P,Q,PP,(-2,-1),(3,4),(-2,1),PPQ):
             dot(c,g(q),TEAL,10,ab)
+    cabinet(c,a,expand)
     for n,opacity in [(5,1-expand),(7,expand)]:
+        c.save()
+        c.translate(1455,496)
+        c.scale(max(.012,abs(cos(pi*expand))),1)
+        c.translate(-1455,-496)
         at=prime_grid(c,n,a*ease(opacity,.493,1))
+        c.restore()
         for j,(x,y) in enumerate(anchors):
             if n==5 and j:continue
             guide=window(t,.571,.61,.666,.707) if n==5 else window(t,.729,.761,.804,.856)
@@ -115,22 +167,34 @@ def collapse(c,t):
     if q:
         tex(c,r'\mathcal{O}',(1834,111),48,TEAL,
             window(t,.773,.819,.892,.937))
+        for r in (418,506):
+            strip(c,1175,r,560,BRASS,ease(t,.895,.982))
         for j,pt in enumerate(list(points(7))+[None]):
             source=prime_grid(c,7,0)(*pt) if pt else (1834,111)
             end=(1215+96*(j%6),418+88*(j//6))
             v=ease(t,.817+.006*j,.920+.006*j)
             flight(c,source,end,v,TEAL if pt else WHITE,q,0,11)
+            setting(c,end,16,TEAL if pt else WHITE,ease(v,.89,1))
     tex(c,r'N_7=12',(1455,662),72,TEAL,ease(t,.944,.987))
 
 
 def nine(c,z,alpha=1,phase=0):
     # The one white marker is the point at infinity.
+    strip(c,446,245,1028,BRASS,alpha)
+    for j in [0,1]:
+        x=464+992*j
+        line(c,(x,209),(x,280),BRASS,11,alpha)
+        line(c,(x-2,209),(x-2,280),GILT,3,alpha)
+        if alpha:
+            with layer(c,alpha):
+                axle(c,(x,245),21,TEAL)
     for j in range(9):
         k=0 if j<5 else 1 if j==5 else 2
         x=632+j*82+(k-1)*74*z
-        y=245-31*sin(z*pi) if k==2 else 245
+        y=245
         col=(BLUE,WHITE,GOLD)[k]
-        dot(c,(x,y),col,17,alpha*ease(phase,.019*j,.08+.019*j))
+        land=ease(phase,.019*j,.08+.019*j)
+        setting(c,(x,y-78*(1-land)),28,col,alpha*land)
     for j,(a,b,col,s) in enumerate(((0,4,BLUE,'5'),(5,5,WHITE,'1'),(6,8,GOLD,'3'))):
         x=632+41*(a+b)+(j-1)*74*z
         rule(c,(x,303),82*(b-a)+47,z,col,z*alpha)
@@ -179,6 +243,23 @@ def formula(c,t):
         window(t,.331,.373,.392,.435))
     tex(c,r'\frac{1}{1-\frac{a_p}{p^s}+\frac{p}{p^{2s}}}',(960,590),107,BLUE,
         window(t,.434,.487,.51,.559))
+    flip=window(t,.303,.36,.548,.616)
+    if flip:
+        # The rail rotates the input factor through half a turn while
+        # its reciprocal appears on the opposite side.
+        z=ease(t,.385,.53)
+        for sign in [-1,1]:
+            pivot=960+sign*413
+            x,y=pivot,555
+            ring(c,(x,y),60,BRASS,3.2,flip)
+            for j in range(24):
+                u=j*pi/12
+                def tick(radius):return x+radius*cos(u),y+radius*sin(u)
+                line(c,tick(49),tick(59),GILT,2,flip)
+            angle=-pi/2+sign*z*pi
+            with layer(c,flip):
+                rod(c,(x,y),(x+43*cos(angle),y+43*sin(angle)),10)
+                axle(c,(x,y),21,BLUE,angle)
     prod=ease(t,.551,.608)
     tex(c,r'\left(1-\frac{a_p}{p^s}+\frac{p}{p^{2s}}\right)^{-1}',
         (x,577),77,BLUE,prod)
@@ -190,6 +271,7 @@ def formula(c,t):
     rule(c,(169,658),184,ease(t,.935,.99),TEAL,end)
     for j,s in enumerate(('3','5','7','11','13',r'\ldots')):
         f=window(t,.565+.016*j,.616+.016*j,.69,.757)
+        ring(c,(695+106*j,876),42,BRASS,2,f)
         tex(c,s,(695+106*j,876),43,WHITE,f)
 
 
@@ -218,7 +300,10 @@ def convergence(c,t):
     large=ease(t,.221,.359)
     back=ease(t,.449,.614)
     tex(c,r'L(E,s)',(960,97),73,TEAL)
-    line(c,(185,323),(1739,323),FAINT,4)
+    strip(c,185,323,1554,BRASS,1)
+    for j in range(51):
+        u=270+j*27.5
+        line(c,(u,324),(u,334+6*(j%5==0)),GILT,1.9,.75)
     line(c,(820,323),(1700,323),TEAL,9,large)
     ring(c,(820,323),10,TEAL,4,large)
     for k,s in enumerate([r'\frac{1}{2}','1',r'\frac{3}{2}','2',r'\frac{5}{2}','3']):
@@ -227,7 +312,8 @@ def convergence(c,t):
         line(c,(x,308),(x,338),GREY,3)
     # The threshold is halfway between 1 and 2.
     x=545+1100*large*(1-back)
-    dot(c,(x,323),GOLD,14)
+    polygon(c,[(x-19,283),(x+19,283),(x+9,304),(x-9,304)],BRASS)
+    axle(c,(x,323),21,GOLD,x/96)
     tex(c,'s',(x,245),55,GOLD)
     tex(c,r's>\frac{3}{2}',(1209,181),57,TEAL,large*(1-back))
     pulse(c,(545,323),t,.061,.185,GOLD)
@@ -243,7 +329,7 @@ def convergence(c,t):
             y=827-1330*(f/(samples[j-1][1] if j else 1)-1)
             a=ease(t,.259+.021*j,.301+.021*j)*show
             line(c,(x,827),(x,mix(827,y,a)),TEAL,4,a)
-            dot(c,(x,mix(827,y,a)),TEAL,8,a)
+            setting(c,(x,mix(827,y,a)),9,TEAL,a)
             tex(c,int(p),(x,941),41,GREY,a)
         tex(c,'1',(201,828),44,GREY,show)
         tex(c,'p',(202,941),43,GOLD,show)
@@ -262,7 +348,8 @@ def convergence(c,t):
         path(c,path1,PINK,4,reveal,f)
         k=f*(len(path1)-1)
         pt=lerp(path1[int(k)],path1[min(int(k)+1,len(path1)-1)],k%1)
-        dot(c,pt,PINK,9,reveal)
+        line(c,pt,(pt[0],880),PINK,2.6,.54*reveal,[6,6])
+        setting(c,pt,11,PINK,reveal)
 
 
 def geometric(c,t):
@@ -296,7 +383,15 @@ def geometric(c,t):
             a0=1130+618*(1-2**(-k))
             a1=1130+618*(1-2**(-k-1))
             f=ease(t,.124+.018*k,.184+.018*k)
-            line(c,(a0,737),(mix(a0,a1,f),737),GOLD if k%2==0 else TEAL,15,plus*f)
+            col=GOLD if k%2==0 else TEAL
+            if f>0:
+                # Each new tile spans half the unoccupied interval.
+                yy=738-92*(1-f)
+                ww=a1-a0
+                polygon(c,[(a0,yy),(a1,yy),(a1+12,yy-19),(a0+12,yy-19)],col,.89*f*plus)
+                box(c,a0,yy,ww,17,col,.52*f*plus)
+                line(c,(a0,yy),(a1,yy),WHITE,2.4,f*plus)
+                line(c,(a1,yy-1),(a1,yy+17),BLACK,2,f*plus)
         for x,num in [(1130,'0'),(1439,'1'),(1748,'2')]:
             line(c,(x,705),(x,769),GREY,3,plus)
             tex(c,num,(x,824),44,GREY,plus)
@@ -304,6 +399,11 @@ def geometric(c,t):
     tex(c,'1-2+4-8+16-32+\\cdots',(1450,442),54,PINK,minus)
     if minus:
         vals=(1,-1,3,-5,11,-21,43,-85)
+        for j,n in enumerate(vals):
+            x=1137+j*86
+            y=703-2.8*n
+            f=ease(t,.329+.032*j,.365+.032*j)
+            box(c,x-13,min(703,y),26,abs(703-y),PINK,.20*minus*f)
         line(c,(1090,703),(1784,703),FAINT,3,minus)
         for j,n in enumerate(vals):
             x=1137+j*86
@@ -320,6 +420,33 @@ def geometric(c,t):
     line(c,pt(-2,0),pt(-2,1/3),GREY,3,extend)
     dot(c,pt(-2,1/3),TEAL,12,ease(t,.881,.936))
     pulse(c,pt(-2,1/3),t,.906,1,TEAL)
+
+
+def complex_field(c,centers,unit,pole,y,alpha):
+    """Contours of 1/(1-z), shared verbatim by all three expansions.
+
+    Circles about the pole give constant modulus, rays constant phase.
+    The clip is a union so the pattern never doubles in an overlap.
+    """
+    if not centers:return
+    with clip(c,0,0,1920,1080):
+        for cx,cy,r in centers:
+            c.new_sub_path()
+            c.arc(cx,cy,r,0,2*pi)
+        c.clip()
+        for i in range(1,23):
+            ring(c,(pole,y),unit*i/6,GILT,1.6 if i%3 else 2.4,.25*alpha)
+        for i in range(-14,15):
+            theta=i*pi/28
+            end=(pole-unit*4*cos(theta),y-unit*4*sin(theta))
+            line(c,(pole,y),end,'#85c9cf',1.8,.22*alpha)
+        for i in range(-7,8):
+            for j in (1,2,3,4,5,6):
+                theta=i*pi/14
+                x0=pole-unit*.5*j*cos(theta)
+                y0=y-unit*.5*j*sin(theta)
+                if abs(y-y0)>42:
+                    dot(c,(x0,y0),GILT,3.2,.76*alpha,False)
 
 
 def continuation(c,t):
@@ -340,13 +467,21 @@ def continuation(c,t):
     mid=ease(t,.407,.512)
     ends=ease(t,.636,.739)
     centers=[]
-    for j,(k,r,z,col) in enumerate(((0,1,l,TEAL),(-.72,.935,mid,BLUE),(-1.43,.84,ends,PURPLE))):
+    lenses=((0,1,l,TEAL),(-.72,.935,mid,BLUE),(-1.43,.84,ends,PURPLE))
+    complex_field(c,[(x+unit*k,y,r*z*unit) for k,r,z,col in lenses if z>0],
+                  unit,x+unit,y,l)
+    for j,(k,r,z,col) in enumerate(lenses):
         if z<=0:continue
         cx=x+unit*k
         centers.append((cx,y))
         rr=r*z*unit
         dot(c,(cx,y),col,rr,.11,False)
-        ring(c,(cx,y),rr,col,4,.87)
+        ring(c,(cx,y),rr,col,4,.94)
+        ring(c,(cx,y),rr+6,col,1.5,.44*z)
+        for k0 in range(0,96,2):
+            theta=k0*pi/48
+            pos=lambda r:(cx+r*cos(theta),y+r*sin(theta))
+            line(c,pos(rr),pos(rr-(13 if not k0%8 else 8)),col,2.1,.68*z)
         dot(c,(cx,y),col,9,z)
         if j:
             before=centers[-2]
@@ -362,10 +497,13 @@ def continuation(c,t):
                     c.clip()
                     paint(c,GOLD,.144*arc)
                     c.paint()
-                    for i in range(-12,13):
-                        for h in range(-8,9):
-                            if h and abs(h)>1:
-                                dot(c,(cx+i*48,y+h*48),GOLD,2.7,.55*arc,False)
+                    # A single travelling glint crosses the shared chart.
+                    phase=ease(t,.518,.675) if j==1 else ease(t,.703,.785)
+                    theta=(phase-.5)*.96
+                    radius=x+unit-(cx+before[0])/2
+                    contact=(x+unit-radius*cos(theta),y+radius*sin(theta))
+                    light(c,*contact,106,106,GOLD,.40*arc)
+                    dot(c,contact,GOLD,9,arc)
     ux=window(t,.386,.451,.628,.705)
     tex(c,r'x-x_0',(388,242),60,BLUE,ux)
     arrow(c,(511,261),(x-.72*unit-27,y-21),BLUE,3,ux,14)
@@ -430,7 +568,8 @@ def triples(c,t):
         f=window(t,.26,.349,.51,.557)
         if f:
             line(c,(pos[0],291),(pos[0],724),WHITE,3,.65*f)
-            dot(c,loc,col,12,f)
+            polygon(c,[(pos[0]-10,273),(pos[0]+10,273),(pos[0],291)],GILT,f)
+            setting(c,loc,13,col,f)
         pulse(c,loc,t,.433+r*.177,.55+r*.177,col)
         tex(c,[r'L(E,1)\approx0.66',r'L(E,1)=0',r'L(E,1)=0'][r],(x,880),55,col,read)
         if r:
@@ -492,6 +631,9 @@ def compare(c,t):
                 top=(base[0],base[1]-(260 if j==0 else 260*ratio))
                 height=lerp(base,top,f)
                 line(c,base,height,col if j==0 else WHITE,16,f)
+                line(c,(base[0]-21,base[1]),(base[0]-21,base[1]-260),BRASS,2.6,f)
+                line(c,(base[0]+21,base[1]),(base[0]+21,base[1]-260),BRASS,2.6,f)
+                strip(c,height[0]-24,height[1],48,BRASS,f)
                 for k in range(5):
                     yy=base[1]-65*k
                     line(c,(base[0]-17,yy),(base[0]+17,yy),GREY,2,.65*f)
@@ -527,6 +669,16 @@ def expansion(c,t):
         a=ease(t,.34+.063*r,.46+.063*r)
         grow=ease(t,.589+.092*r,.717+.092*r)
         tex(c,EQUATIONS[r],(279,y),49,col,a)
+        scan=ease(t,.514+.089*r,.672+.09*r)
+        if scan>0:
+            # The search stops at the first occupied coefficient.
+            location=mix(481,xs[r],scan)
+            right=location+mix(55,[136,193,203][r],scan)
+            left=2*location-right
+            for u,sign in [(left,1),(right,-1)]:
+                for v in [-1,1]:
+                    path(c,[(u+22*sign,y+v*65),(u,y+v*65),(u,y+v*43)],
+                         col,3.3,.77*sin(pi*scan))
         for j in range(r+1):
             x=xs[j]
             if j<r:
@@ -582,6 +734,13 @@ def rank_picture(c,t):
     tex(c,r'1.597\ldots\,(s-1)',(1377,951),59,PINK,ease(t,.708,.811))
     f=ease(t,.747,.955)
     pos=lerp((514,951),(1581,910),f)
+    if 0<f<1:
+        for j in range(18):
+            stage=f-j*.009
+            if stage<=0:continue
+            v,w=lerp((514,951),(1581,910),stage)
+            dot(c,(v,w-114*sin(pi*stage)),PINK,5*(1-j/18),.75*sin(pi*f),False)
+        light(c,pos[0],pos[1]-114*sin(pi*f),102,91,PINK,.32*sin(pi*f))
     tex(c,'2',(pos[0],pos[1]-114*sin(pi*f)),mix(79,44,f),PINK,ease(t,.769,.803))
     pulse(c,(1581,910),t,.939,1,PINK,20)
 
@@ -594,6 +753,7 @@ def coefficient(c,t):
     a=window(t,.19,.273,.41,.53)
     if a>0:
         tex(c,r'L(E,s)=',(488,482),73,WHITE,a)
+        light(c,863,482,223,118,GOLD,.21*a)
         tex(c,r'1.597\ldots',(863,482),76,GOLD,a)
         tex(c,r'(s-1)^2+\cdots',(1329,482),74,PINK,a)
         rule(c,(860,555),314,ease(t,.213,.374),GOLD,a)

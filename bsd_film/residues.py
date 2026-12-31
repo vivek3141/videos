@@ -34,9 +34,239 @@ def clock(n, r=285):
     return CX + r*sin(n*2*pi/5), CY - r*cos(n*2*pi/5)
 
 
+# A five-position astronomical clock. Only the mechanism behind the
+# dial is decorative. The hand, the two arcs, and each illuminated stop
+# all use the very same turn count. Orthographic views project the case
+# (face, back and rim are separate planes) as it comes towards the viewer.
+from grid import plaque, metal, oval, runner, jewel, BRASS, INKGLASS
+
+PATINA=('#553B26','#A17842','#463019','#795935','#C69B52')
+STEEL=('#14252D','#317182','#8CC9C7','#356478','#104458')
+
+
+def disc(c,q,r,palette,a=1):
+    x,y=q
+    metal(c,(x-r,y-r),(x+r,y+r),palette,a)
+    c.arc(x,y,r,0,2*pi)
+    c.fill()
+
+
+def polar(center,r,t):
+    return center[0]+r*sin(t), center[1]-r*cos(t)
+
+
+def trace_ring(c,q,r,size,palette,a=1):
+    x,y=q
+    metal(c,(x-.76*r,y-.76*r),(x+.76*r,y+.76*r),palette,a)
+    c.set_line_width(size)
+    c.arc(x,y,r,0,2*pi)
+    c.stroke()
+
+
+def fastener(c,p,r,angle):
+    disc(c,p,r,BRASS)
+    line(c,polar(p,.65*r,angle),polar(p,-.65*r,angle),BLACK,.24*r,.89)
+
+
+def fixed_surface(draw,side):
+    surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,side,side)
+    c=cairo.Context(surface)
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    c.set_line_join(cairo.LINE_JOIN_ROUND)
+    c.translate(side/2,side/2)
+    draw(c)
+    surface.flush()
+    return surface
+
+
+def lay(c,s,q,rotation=0,a=1):
+    c.save()
+    c.translate(*q)
+    if rotation:c.rotate(rotation)
+    side=s.get_width()
+    c.rectangle(-side/2,-side/2,side,side)
+    c.clip()
+    c.set_source_surface(s,-side/2,-side/2)
+    c.paint_with_alpha(a)
+    c.restore()
+
+
+@lru_cache(4)
+def clockface():
+    """Pre-engrave the small dial marks so the picture remains steady."""
+    def etch(c):
+        q=(0,0)
+        disc(c,q,441,BRASS)
+        g=cairo.RadialGradient(-125,-167,41,-45,-75,509)
+        for t,col in [(0,'#204059'),(.63,'#0B2436'),(1,'#03121D')]:
+            g.add_color_stop_rgb(t,*rgb(col))
+        c.arc(*q,426,0,2*pi)
+        c.set_source(g)
+        c.fill()
+        for r,w,pal in [(440,4,PATINA),(435,3,BRASS),(426,5,BRASS[::-1]),
+                        (414,1.5,BRASS),(403,3,BRASS),(397,1.5,PATINA),
+                        (323,4,PATINA),(320,2,BRASS),(262,2,PATINA),
+                        (254,4,BRASS),(249,3,PATINA)]:
+            trace_ring(c,q,r,w,pal)
+        for j in range(150):
+            t=j*2*pi/150
+            line(c,polar(q,404 if j%3==0 else 410,t),
+                 polar(q,422,t),GOLD if not j%3 else WHITE,2,.82 if j%3==0 else .47)
+        for j in range(5):
+            t=2*pi*j/5
+            p=polar(q,360,t)
+            disc(c,p,39,BRASS)
+            disc(c,p,35,INKGLASS)
+            trace_ring(c,p,31,1.7,PATINA)
+            for k in (-1,1):
+                a=t+k*.23
+                b=t+k*.45
+                for r in (339,388):
+                    pts=[polar(q,r+(361-r)*sin(h*pi/28),a+(b-a)*h/28) for h in range(29)]
+                    path(c,pts,GOLD,1.7,.65)
+                fastener(c,polar(q,360,t+k*.17),6.4,t-1.7*k)
+            # Interlaced guilloché on the five spandrels.
+            t+=pi/5
+            fastener(c,polar(q,360,t),12,t+1.32)
+            for sign in (-1,1):
+                for r in (0,1,2):
+                    path(c,[polar(q,360+sign*(r+1)*9*sin(h*pi/30),
+                                  t+sign*(.044+.234*h/30)) for h in range(31)],
+                         TEAL if r==1 else GOLD,1.4,.56)
+            for n in range(-4,5):
+                a=t+n*.056
+                line(c,polar(q,241,a),polar(q,245,a),GOLD,2,.57)
+        for j in range(60):
+            t=j*pi/30
+            line(c,polar(q,271 if j%12==0 else 277,t),polar(q,284,t),
+                 GREY,2,.62)
+        for j in range(5):
+            p=polar(q,172.5,j*2*pi/5+pi/5)
+            disc(c,p,68,INKGLASS)
+            trace_ring(c,p,66,3,PATINA)
+        for j in range(5):
+            t=j*2*pi/5
+            for r in (149,170,191,212):
+                p=polar(q,r,t)
+                jewel(c,p,TEAL,6 if r==170 else 3,.69)
+            ring(c,polar(q,170,t),10,GOLD,1.1,.73)
+    return fixed_surface(etch,892)
+
+
+@lru_cache(3)
+def gear(teeth):
+    """Pitch circles have radius 5.75 × number of teeth. Satellites
+    therefore turn twice backwards for each turn of the central wheel."""
+    r=teeth*5.75
+    def draw(c):
+        q=(0,0)
+        verts=[]
+        for j in range(teeth):
+            for w,b in [(-.40,-6),(-.256,-2),(-.176,6),(.176,6),(.256,-2),(.4,-6)]:
+                verts.append(polar(q,r+b,2*pi*(j+w)/teeth))
+        plaque(c,verts,(-r,r),(r,-r),PATINA)
+        c.set_line_width(1.35)
+        paint(c,GOLD,.74)
+        c.move_to(*verts[0])
+        for p in verts[1:]:
+            c.line_to(*p)
+        c.close_path()
+        c.stroke()
+        disc(c,q,r-12,INKGLASS)
+        trace_ring(c,q,r-12,2,BRASS)
+        for j in range(5):
+            a=j*pi*.4
+            u,v=(polar(q,7,a+i*.19) for i in [-1,1])
+            x,y=(polar(q,r-11,a+i*.12) for i in [-1,1])
+            plaque(c,[u,v,y,x],x,y,BRASS,.77)
+        disc(c,q,17,BRASS)
+        disc(c,q,13,INKGLASS)
+        fastener(c,q,8,pi/4)
+    return fixed_surface(draw,2*int(r+14))
+
+
+def mechanism(c,n,opening,live,second):
+    if live<=0:return
+    if live<1:
+        # The brass cylinder and dial fade as a single object. Otherwise
+        # the hidden back of the case shows through the front.
+        with clip(c,28,35,968,1000):
+            with layer(c,live):
+                mechanism(c,n,opening,1,second)
+        return
+    face=clockface()
+    # Orthographic camera. As the instrument tips up, its polished
+    # cylinder shows below the dial and its five numerals are revealed.
+    pitch=1.19*(1-ease(opening,0,.61))
+    depth=58*sin(pitch)
+    c.save()
+    c.translate(CX,CY-depth*.51+77*sin(pitch))
+    c.rotate(-.18*sin(pitch))
+    c.scale(1,cos(pitch))
+    if depth:
+        for j in range(7,0,-1):
+            h=depth*j/7/cos(pitch)
+            disc(c,(0,h),443,BRASS if j in (1,2,6) else PATINA,live)
+    lay(c,face,(0,0),0,live)
+    angle=n*2*pi/5
+    lay(c,gear(20),(0,0),angle,live)
+    for j in range(5):
+        t=j*2*pi/5+pi/5
+        lay(c,gear(10),polar((0,0),172.5,t),-2*angle+pi/10,live*.86)
+    # The brass needle has momentum through one full turn. The central
+    # window counts the total number of steps, including completed laps.
+    c.save()
+    c.rotate(angle)
+    c.translate(0,-1)
+    blade=[(-19,-64),(-8,-193),(-14,-207),(0,-272),(14,-207),(8,-193),(19,-64)]
+    plaque(c,blade,(-16,0),(16,0),BRASS,live)
+    line(c,(0,-85),(0,-238),BLACK,2,live*.69)
+    jewel(c,(0,-207),TEAL,7.5,live)
+    c.restore()
+    cap=152 if second else 81
+    disc(c,(0,0),cap+6,BRASS,live)
+    disc(c,(0,0),cap,INKGLASS,live)
+    seal=1-ease(opening,.52,.86)
+    if second:seal=1-ease(n,0,.83)
+    if seal:
+        for k in range(5):
+            t=2*pi*k/5
+            p=polar((0,0),51,t)
+            q=polar((0,0),51,t+4*pi/5)
+            line(c,p,q,TEAL,2.8,.75*seal)
+            jewel(c,p,GOLD,7,seal)
+    c.restore()
+
+
+def casework(c,p,d,a):
+    if a<=0:return
+    # A shallow brass rail on each side holds the square counting plate.
+    # No extra row of sockets is introduced by the frame.
+    margin=min(20,d*.29)
+    h=(p-1)*d/2+margin
+    l,r=CX-h,CX+h
+    t,b=CY-h,CY+h
+    corners=[(l,t),(r,t),(r,b),(l,b)]
+    plaque(c,corners,(l,t),(r,b),INKGLASS,a*.66)
+    c.move_to(*corners[0])
+    for q in corners[1:]:c.line_to(*q)
+    c.close_path()
+    c.set_line_width(4.6 if d>=55 else 2.7)
+    metal(c,(l,t),(r,b),BRASS,a*.91)
+    c.stroke()
+    if d>=55:
+        for q in corners:
+            jewel(c,q,GOLD,4.4,a)
+    if d>=105:
+        for j in range(p):
+            for k in range(p):
+                oval(c,xy(j,k,p,d),13,13,1.9,a*.68)
+
+
 def grid(c, p=5, d=142, a=1, numbers=1, squares=0):
     if a <= 0:
         return
+    casework(c,p,d,a)
     weight = max(1.1, 2.1-(p-5)/16)
     radius = min(5.8, d*.09)
     for j in range(p):
@@ -90,6 +320,8 @@ def dial(c,n,opening,morph=0,second=False):
     """
     unroll=ease(morph,0,.664)
     live=opening*(1-ease(unroll,0,.268))
+    mechanism(c,n,opening,ease(opening,0,.194)*(1-ease(unroll,0,.268)),second)
+    live*=ease(opening,.47,.726)
     ring(c,(CX,CY),285,FAINT,5,live)
     if live>0:
         for j in range(25):
@@ -111,7 +343,7 @@ def dial(c,n,opening,morph=0,second=False):
         pivot=3 if second else 5
         dot(c,clock(n,285+24*ease(n,pivot,pivot+.19)),GOLD,15,live)
         dot(c,clock(pivot),TEAL,12,live*ease(n,pivot-.13,pivot+.21))
-        line(c,(CX,CY),clock(n,252),GREY,3,live*.37,[6,8])
+
 
     # Equidistant arc → line. The continuous tangent at m=1 remains finite.
     angle=(1-unroll)*2*pi/5
@@ -137,7 +369,7 @@ def dial(c,n,opening,morph=0,second=False):
     turn=ease(morph,.643,1)
     # Both copies pivot at a point one label spacing below and left of (0,0).
     for k in range(5):
-        alpha=ease(opening,k*.15,k*.15+.33)
+        alpha=ease(opening,.469+k*.088,.638+k*.088)
         dx,dy=shift(k)
         tex(c,k,(x+dx,y+dy),mix(58,50,unroll),GOLD,alpha)
         if turn:
@@ -147,6 +379,127 @@ def dial(c,n,opening,morph=0,second=False):
     grid(c,a=ease(turn,.308,1),numbers=0)
     tex(c,'x',(876,879),52,GOLD,ease(turn,.514,.897))
     tex(c,'y',(166,171),52,PINK,ease(turn,.514,.897))
+
+
+def slide(c,x,y,along_x,a):
+    """The cross slide travels an exact whole number of tick spacings."""
+    if a<=0:return
+    c.save()
+    c.translate(x,y)
+    if along_x:c.rotate(-pi/2)
+    plaque(c,[(-10,-17),(10,-17),(10,7),(0,18),(-10,7)],
+           (-10,0),(10,0),BRASS,a)
+    jewel(c,(0,-5),GOLD if along_x else PINK,5,a)
+    c.restore()
+
+
+def cross_slide(c,t):
+    """Read the abscissa across the lower edge and ordinate on the left."""
+    a=window(t,.03,.085,.62,.695)
+    if not a:return
+    x=4*ease(t,.025,.146)
+    y=2*ease(t,.094,.195)
+    X,Y=xy(x,y)
+    l,b=xy(0,0)
+    for p,q,col in [((l,Y),(X,Y),PINK),((X,b),(X,Y),GOLD)]:
+        line(c,p,q,col,3.5,a*.94)
+    slide(c,X,b+20,False,a)
+    slide(c,l-20,Y,True,a)
+    if t<.19:
+        jewel(c,(X,Y),TEAL,11,a)
+    ring(c,xy(4,2),31,TEAL,3,a*ease(t,.151,.204))
+
+
+def carriage(c,x,top,bottom,a):
+    """A narrow enamel carriage scans each prime plate vertically."""
+    if a<=0:return
+    w=18
+    plaque(c,[(x-w,top),(x+w,top),(x+w,bottom),(x-w,bottom)],
+           (x-w,top),(x+w,top),BRASS,.21*a)
+    for sign in [-1,1]:
+        xx=x+sign*w
+        line(c,(xx,top),(xx,bottom),GOLD,2,a*.47)
+    for y in [top,bottom]:
+        plaque(c,[(x-21,y-7),(x+21,y-7),(x+21,y+7),(x-21,y+7)],
+               (x,y-7),(x,y+7),BRASS,a)
+        jewel(c,(x,y),TEAL,7,a)
+
+
+def abacus(c,base,y,n,w,z,op,ratio,dim):
+    """Unroll n individual counters before the axis is rescaled."""
+    if op<=0 or z<=0:return
+    rail=op*(1-ease(ratio,.031,.54))
+    if rail>0:
+        span=534
+        line(c,(base-6,y),(base+span,y),GREY,2.6,rail*.36)
+        for x in [base-8,base+span+1]:
+            line(c,(x,y-9),(x,y+9),GOLD,3.1,.61*rail)
+        for k in range(n):
+            v=clamp(n*z-k)
+            if v<=0:break
+            x=base+(k+.5)*w
+            jewel(c,(x,y),TEAL,8.7,v*rail)
+    f=ease(ratio,.028,.47)
+    if f:
+        end=base+n*w*z
+        line(c,(base,y),(end,y),TEAL,14-5*dim,f*z*op)
+        jewel(c,(end,y),TEAL,10,f*z*op)
+
+
+def blackboard(c,r,a):
+    """A movable decade rule. Mark the nine unequal logarithmic
+    subdivisions at the correct position within each equal large step."""
+    if not a:return
+    x0=chart_x(10)
+    x1=chart_x(1e6)
+    y=467
+    runner(c,y,x0,x1,a,True)
+    for k in range(1,6):
+        for factor in range(1,10):
+            x=chart_x(factor*10**k)
+            top=y-18 if factor==1 else y-8 if factor==5 else y+4
+            line(c,(x,top),(x,y+17),GOLD if factor==1 else WHITE,2.3,a*.81)
+    x=mix(XMIN,XMAX,r)
+    if x>x0:
+        f=min(1,(x-x0)/36)
+        for sign in (-1,1):
+            X=x+20*sign
+            line(c,(X,y-28),(X,y+28),GOLD,4,a*f)
+        line(c,(x-20,y+28),(x+20,y+28),GOLD,4,a*f)
+        jewel(c,(x,y),GOLD,10,a*f)
+        line(c,(x,y+28),(x,595),GOLD,2.6,a*f*.61,[6,8])
+
+
+def equal_counts(c,t):
+    """The two 7×7 grids agree on the count but not the locations.
+    Lay their tokens in two equal rows, with O always the last token."""
+    if t<.922:return
+    for r in (1,2):
+        lo=YBASE[r]
+        points7=[(x,y) for x in range(7) for y in range(7)
+                 if (y*y-x**3+(1 if r==1 else 4)*x-1)%7==0]
+        assert len(points7)==11
+        for j,pt in enumerate(points7+[None]):
+            src=(100+22*pt[0],lo-4-22*pt[1]) if pt else (277,lo-125)
+            end=(96+29*j,lo+29)
+            z=ease(t,.921+j*.0029,.956+j*.0029)
+            if z:
+                # Pass beneath the written count on the way to the last sockets.
+                transfer(c,src,end,z,COLORS[r],48 if j>=7 else -18,a=.56,r=5)
+                jewel(c,end,COLORS[r] if pt else WHITE,8,ease(z,.82,1))
+        x,y=96,lo+29
+        b=ease(t,.969,1)
+        line(c,(x-9,y+14),(x-9+338*b,y+14),GREY,2.4,b)
+
+
+def links(c,p,q,u,col):
+    """Measure the vertical change from the previous partial product."""
+    if u<=0:return
+    x,y=q
+    l=p[1]
+    line(c,(x-9,l),(x+9,l),col,2.6,u)
+    line(c,(x,l),(x,y),col,6,u)
+    dot(c,(x,y),col,8,u)
 
 
 def equation(c,a=1):
@@ -160,7 +513,7 @@ def wrap(c,t):
     dial(c,n,ease(t,.006,.219),morph)
     # The quotient and remainder are physically separate runs of five and two.
     a=window(t,.156,.223,.729,.797)
-    dot(c,(CX,CY),BLACK,81,a,False)
+
     tex(c,floor(n+.5),(CX,CY),98,GOLD,a)
     for j in range(7):
         col=TEAL if j<5 else GOLD
@@ -197,17 +550,29 @@ def copies(c,zoom,top,all_tiles=0,fold=0):
         for iy in (-1,0,1):
             if (ix,iy)==(0,0):
                 continue
-            a=(top if (ix,iy)==(0,1) else all_tiles)*(1-ease(fold,.64,.975))
+            a=(top if (ix,iy)==(0,1) else all_tiles)*(1-ease(fold,.87,.988))
+            if ix:
+                a*=1-ease(fold,.457,.634)
             if a<=0:
                 continue
-            u,v=ix*5*d*(1-fold),-iy*5*d*(1-fold)
+            # First close the three columns, then the three rows. Each plate
+            # rotates briefly as it is lifted from its mounting. The
+            # registered points remain in the same sockets throughout.
+            fu=ease(fold,0,.633)
+            fv=ease(fold,.371,1)
+            u,v=ix*5*d*(1-fu),-iy*5*d*(1-fv)
+            tilt_x=.783*abs(ix)*sin(pi*fu)
+            tilt_y=.747*abs(iy)*sin(pi*fv)
             c.save()
-            c.translate(u,v)
-            grid(c,5,d,.52*a,0)
+            c.translate(CX+u,CY+v)
+            c.scale(cos(tilt_x),cos(tilt_y))
+            c.translate(-CX,-CY)
+            grid(c,5,d,.66*a,0)
             c.restore()
-            dot(c,(x+u,y+v),TEAL,12,a)
+            moved=(CX+u+(x-CX)*cos(tilt_x),CY+v)
+            dot(c,moved,TEAL,12,a)
             if fold:
-                line(c,(x+u,y+v),(x+ix*5*d,y-iy*5*d),TEAL,2.4,.69*a,[6,6])
+                line(c,moved,(x+ix*5*d,y-iy*5*d),TEAL,2.4,.69*a,[6,6])
     grid(c,5,d,1,1-ease(zoom,.058,.457))
     if top:
         arrow(c,(x+34,y-5*d+9),(x+34,y-9),GOLD,3.5,top*(1-all_tiles),17)
@@ -262,11 +627,8 @@ def compare(c,t):
         copies(c,zoom,ease(t,.796,.87))
     else:
         grid(c)
-        for j,(p,col) in enumerate([(xy(4,0),GOLD),(xy(0,2),PINK)]):
-            v=ease(t,.051+j*.031,.146+j*.027)
-            line(c,p,lerp(p,xy(4,2),v),col,5,v)
-        dot(c,xy(4,2),TEAL,16,ease(t,.122,.174))
-        ring(c,xy(4,2),31,TEAL,3,ease(t,.148,.209))
+        cross_slide(c,t)
+        dot(c,xy(4,2),TEAL,16,ease(t,.148,.195))
     if zoom:
         guide_pair(c,1-ease(zoom,0,.085))
     k=window(t,.113,.168,.626,.701)
@@ -306,7 +668,7 @@ def fractions(c,t):
     tex(c,r'2\cdot\,?\;\equiv\;1',(RX,551),68,WHITE,window(t,.53,.611,.66,.706))
     tex(c,r'2\cdot3=6\equiv1',(RX,551),68,GOLD,ease(t,.715,.779)*a)
     tex(c,r'\mathrm{mod}\;5',(RX,735),49,GREY,ease(t,.524,.609)*a)
-    dot(c,(CX,CY),BLACK,153,ease(t,.598,.614)*a,False)
+
     tex(c,'+3',(CX-76,CY),66,TEAL,ease(t,.604,.694)*a)
     tex(c,'+3',(CX+70,CY),66,GOLD,ease(t,.74,.82)*a)
     accent(c,clock(1),TEAL,ease(t,.795,.879),33)
@@ -318,9 +680,8 @@ def sweep(c,p,progress,a=1):
     grid(c,p,d,a)
     x=226+568*clamp(progress/.81)
     alpha=a*window(progress,0,.05,.819,.95)
-    line(c,(x,226),(x,844),GOLD,4,alpha)
-    dot(c,(x,217),GOLD,7,alpha)
-    dot(c,(x,853),GOLD,7,alpha)
+    carriage(c,x,231,839,alpha)
+    line(c,(x,233),(x,837),GOLD,3,.7*alpha)
     for j,y in points(p):
         k=progress-.81*j/(p-1)
         u=ease(k,0,.08)
@@ -351,7 +712,8 @@ def scan(c,t):
         hits=[m for m in range(5) if (j,m) in points(5)]
         rhs=(j**3-4*j+1)%5
         line(c,(1002,y+33),(1779,y+33),GOLD,3,u*.7)
-        line(c,xy(j,0),xy(j,4),GOLD,5,u*.78)
+        carriage(c,xy(j,0)[0],231,839,u)
+        line(c,xy(j,0),xy(j,4),GOLD,4,u*.55)
         tex(c,j,(hx[0],y),49,GOLD,ease(k,0,.022)*head)
         tex(c,rhs,(hx[1],y),49,TEAL,ease(k,.012,.038)*head)
         if not hits:
@@ -380,15 +742,18 @@ def scan(c,t):
     # Count a copy of every actual point, keeping the original on the grid.
     # The point at infinity is a ninth token in its own group.
     vis=1-ease(t,.925,.963)
+    if vis>0:
+        runner(c,453,RX-312,RX+143,vis*ease(t,.723,.793),True)
+        runner(c,453,RX+217,RX+279,vis*ease(t,.823,.883),True)
     for j,(x,y) in enumerate(points(5)):
         z=ease(t,.724+j*.008,.791+j*.008)
         dst=(RX-286+58*j,453)
         transfer(c,xy(x,y),dst,z,TEAL,-88,vis,13)
-        dot(c,dst,TEAL,13,vis*ease(z,.91,1))
+        jewel(c,dst,TEAL,14,vis*ease(z,.91,1))
     z=ease(t,.853,.902)
     dst=(RX+248,453)
     transfer(c,(868,166),dst,z,WHITE,-62,vis,13)
-    dot(c,dst,WHITE,13,vis*ease(z,.91,1))
+    jewel(c,dst,WHITE,14,vis*ease(z,.91,1))
     line(c,(RX-301,506),(RX+135,506),TEAL,3,vis*ease(t,.798,.847))
     line(c,(RX+219,506),(RX+277,506),WHITE,3,vis*ease(z,.75,1))
     tex(c,'8',(RX-83,601),78,TEAL,vis*ease(t,.777,.824))
@@ -419,18 +784,12 @@ def bars(c,t,move=0,baseline=0,ratio=0,focus=None,dim=0,a=1):
         high = 1 if focus is None else max(0.,1-abs(j-focus))
         op = a*(1-dim*(1-high))
         w = mix(17.6,204/p,ratio)
-        end = base+n*w*z
         tex(c,p,(base-82,y),49,GOLD,z*op)
-        line(c,(base,y),(end,y),TEAL,14-5*dim*(1-high),z*op)
-        dot(c,(end,y),TEAL,10,z*op,False)
-        for r in range(1,n):
-            x=base+r*w
-            if x<end and w>11.8:
-                line(c,(x,y-7),(x,y+7),BLACK,2,z*op*.8*(1-ease(ratio,0,.42)))
+        abacus(c,base,y,n,w,z,op,ratio,dim*(1-high))
         v=base+(p+1)*w
         line(c,(v,y-21),(v,y+21),WHITE,5,z*op*baseline)
         alpha=ease(z,.77,1)*op
-        tex(c,n,(end+45,y),51,WHITE,alpha*(1-ease(ratio,.01,.27)))
+        tex(c,n,(base+588,y),51,WHITE,alpha*(1-ease(ratio,.01,.27)))
         tex(c,f'{n}/{p}',(base+588,y),47,WHITE,alpha*ease(ratio,.32,1))
     if ratio:
         line(c,(base+204,top-44),(base+204,top+727),WHITE,3,ratio*a*.79,[6,9])
@@ -474,12 +833,13 @@ def normalize(c,t):
             u=ease(t,.183+.013*j,.214+.013*j)
             ys=[m for m in range(5) if (j,m) in points(5)]
             if ys:
+                oval(c,(left,621-38.5*sum(ys)),22,38.5*(ys[1]-ys[0])+16,2,a*u,STEEL)
                 line(c,(left,621-77*ys[0]),(left,621-77*ys[1]),TEAL,4,a*u*.72)
             for m in range(5):
                 good=m in ys
                 dot(c,(left,621-77*m),FAINT,7,a,False)
                 if good:
-                    dot(c,(left,621-77*m),TEAL,15,a*u)
+                    jewel(c,(left,621-77*m),TEAL,15,a*u)
             tex(c,len(ys),(left,715),61,TEAL if ys else GREY,a*u)
     b=window(t,.313,.352,.415,.449)
     tex(c,'p+1',(RX,405),90,WHITE,b)
@@ -568,6 +928,16 @@ def product(c,t):
     active=window(t,.504,.546,.917,.987)
     line(c,tip,(tip[0],y0),GOLD,2.9,active*.7,[7,9])
     dot(c,(tip[0],y0),GOLD,7,active)
+    if active:
+        for k in range(1,len(PRIMES)):
+            delta=focus-k
+            alpha=window(delta,-.51,.05,.14,.57)
+            if not alpha:continue
+            p=PRIMES[k]
+            prev=point(p,data()[k-1][3])
+            nxt=point(p,data()[k][3])
+            u=ease(delta,-.486,0)
+            links(c,prev,lerp(prev,nxt,u),alpha*active,GOLD)
     # A bar over one contributes an upward jump, one under it a drop.
     # The matching gold segment begins at exactly the unit reference.
     for m,(p,n) in enumerate(zip(PRIMES,N)):
@@ -760,6 +1130,7 @@ def investigate(c,t):
     # One constant horizontal step equals an entire decade of X. Tie each
     # end of an arrow to the two actual tick marks; leave a faint ruler.
     rail=1-ease(t,.631,.69)
+    blackboard(c,end,window(t,.264,.321,.618,.676))
     for k in range(1,6):
         # Trace, decade ruler and bright band all share one coordinate.
         decade=6*end-k
@@ -793,6 +1164,7 @@ def powers(c,t):
         law=('C',r'C\log X',r'C(\log X)^2')[r]
         b=window(t,t0+.036,t0+.106,.462+.042*r,.505+.042*r)
         tex(c,law,(313,YBASE[r]-49),52,WHITE,b)
+    equal_counts(c,t)
     tex(c,r'C\,(\log X)^r',(1194,60),58,WHITE,window(t,.485,.62,.798,.891))
 
 

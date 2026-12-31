@@ -7,6 +7,7 @@ from fractions import Fraction
 from math import cos, sin, pi, sqrt
 
 from ink import *
+import instruments as tools
 from chord import View, CLOSE, EQ, L, M, H, between
 
 X, Y, S, RIGHT = 528, 542, 325, 1434
@@ -97,6 +98,24 @@ def graduations(c,p,q,n,a,col):
         line(c,(u-y/r*size,v+x/r*size),(u+y/r*size,v-x/r*size),col,3,a)
 
 
+def _linear_copy(c,t):
+    """Slide the measured baseline under the chosen x coordinate.
+
+    The upper edge is parallel to y=(1-x)/2. A traveller moves along
+    that edge while the growing cyan stroke follows its position.
+    """
+    a=show(t,.068,.118,.242,.304)
+    if not a:
+        return
+    slide=ease(t,.068,.123)
+    a0=lerp((0,98),(0,0),slide)
+    p,q=[(x+a0[0],y+a0[1]) for x,y in (screen(-1.36,1.18),screen(1.36,-.18))]
+    hit=lerp(p,q,ease(t,.112,.26))
+    with layer(c,a):
+        tools.rule(c,p,q,47,80)
+        tools.axle(c,hit,17,BLUE)
+
+
 def number_line(c,t):
     axes(c,a=ease(t,.001,.053),vertical=ease(t,.047,.117))
     tex(c,'x',(1006,Y+33),45,GOLD,show(t,.016,.075,.347,.459))
@@ -108,6 +127,7 @@ def number_line(c,t):
     path(c,[screen(-1.36,1.18),screen(1.36,-.18)],BLUE,6,1,a)
     tex(c,'x+2y=1',(RIGHT,218),83,BLUE,ease(t,.111,.212))
     tex(c,r'y=\frac{1-x}{2}',(RIGHT,419),82,WHITE,ease(t,.473,.616))
+    _linear_copy(c,t)
     # Follow one point down to both axes, then reverse the procedure.
     x,y=-.5,.75
     foot=screen(x,0)
@@ -125,7 +145,14 @@ def number_line(c,t):
     tex(c,r'\frac{3}{4}',screen(.115,.75),56,PINK,show(t,.371,.422,.454,.5))
     for j,(q,sz,col) in enumerate([(foot,2,GOLD),(side,3,PINK)]):
         z=show(t,.325+.041*j,.414+.028*j,.46,.521)
-        graduations(c,screen(0,0),q,sz,z,col)
+        # Show the full unit, including the unselected cells.
+        target=screen(-1,0) if j==0 else screen(0,1)
+        n=(2,4)[j]
+        for k in range(n):
+            lo,hi=[lerp(screen(0,0),target,u/n) for u in [k+.024,k+.976]]
+            f=ease(t,.34+.033*j+.013*k,.379+.033*j+.013*k)
+            line(c,lo,lerp(lo,hi,f),col,8,z*f*(.91 if k<=(0,2)[j] else .25))
+        graduations(c,screen(0,0),target,n,z,col)
     choices=[Fraction(-1,2),Fraction(1),Fraction(1,3),Fraction(-1),Fraction(1,2)]
     starts=(.481,.694,.755,.819,.897,1.1)
     for j,x in enumerate(choices):
@@ -143,6 +170,8 @@ def number_line(c,t):
             to_pt=ease(t,.523,.61)
             to_y=ease(t,.605,.681)
             line(c,foot,lerp(foot,pt,to_pt),GOLD,3,u,[8,8])
+            shade(c,[screen(0,0),foot,lerp(foot,pt,to_pt),lerp(screen(0,0),side,to_pt)],
+                  TEAL,.067*to_y)
             line(c,pt,lerp(pt,side,to_y),PINK,3,to_y,[8,8])
             trace(c,foot,pt,to_pt,GOLD)
             trace(c,pt,side,to_y,PINK)
@@ -150,6 +179,9 @@ def number_line(c,t):
             dot(c,side,PINK,9,to_y)
             dot(c,pt,TEAL,14,to_pt)
         else:
+            # A single rectangular shuttle changes shape with x.
+            shade(c,[screen(0,0),screen(p,0),screen(p,q),screen(0,q)],
+                  TEAL,.073*(1-ease(t,.878,.95)))
             projection(c,p,q)
             dot(c,screen(p,q),TEAL,14)
         tex(c,'x='+fraction(x),(RIGHT-196,709),70,GOLD,alpha)
@@ -182,9 +214,13 @@ def circle(c,t):
     origin=screen(0,0)
     # The same radius used to draw the circle lands at the two solutions.
     radius=ease(t,.041,.288)
+    a=show(t,.015,.065,.267,.331)
+    if a:
+        with layer(c,a):
+            tools.compass(c,origin,S,2*pi*radius)
     if 0<radius<1:
         p=screen(cos(2*pi*radius),-sin(2*pi*radius))
-        line(c,origin,p,BLUE,3,show(t,.041,.062,.242,.288))
+        line(c,origin,p,BLUE,2.6,show(t,.041,.062,.242,.288),[6,10])
         dot(c,p,BLUE,10,show(t,.041,.062,.248,.288))
     x=.5
     y=sqrt(3)/2
@@ -249,6 +285,31 @@ def triangle(c,m,a,half=0):
         c.stroke()
 
 
+def _protractor(c,m,a,u):
+    base=screen(*FIRST)
+    r=202
+    angle=atan2(m,1)
+    def tip(d,theta):
+        return base[0]+d*cos(theta),base[1]-d*sin(theta)
+    with layer(c,a):
+        # This way the engraved scale uses angles and the moving index
+        # follows arctan(m), never a linear interpolation of the scale.
+        for d,col,w in [(0,'#8A5428',29),(0,'#DAB76D',24),
+                        (10,'#FCEACE',2),(-10,'#754619',2)]:
+            c.arc_negative(*base,r+d,0,-pi*u/3)
+            paint(c,col,1)
+            c.set_line_width(w)
+            c.stroke()
+        for j in range(1,int(60*u)+1):
+            theta=pi*j/180
+            h=19 if j%10==0 else 13 if j%5==0 else 7
+            line(c,tip(r+10,theta),tip(r+10-h,theta),BLACK,2 if j%5==0 else 1.2)
+        if u>.62:
+            back=screen(*FIRST)
+            line(c,back,tip(r+17,angle),BLACK,11)
+            line(c,back,tip(r+17,angle),TEAL,7)
+
+
 def slope(c,t):
     old=1-ease(t,.014,.123)
     if old:
@@ -274,12 +335,20 @@ def slope(c,t):
         m_arc = [mix(m0,.5,u)+.245*sin(pi*u) for u in np.linspace(0,z,34)]
         path(c,[screen(*param(k)) for k in m_arc],PINK,8,.8*sin(pi*z))
         ring(c,screen(*q),15,PINK,3,sin(pi*z))
+    # The sloping line pivots on an actual graduated sector. The needle
+    # reads the angle, and its intersection with x=0 reads the slope.
+    dial=show(t,.482,.602,.9,.991)
+    if dial:
+        _protractor(c,m,dial,ease(t,.516,.617))
     trace(c,screen(*FIRST),screen(*q),ease(t,.503,.674),WHITE)
     through(c,m,ease(t,.5,.703),ease(t,.511,.601),ease(t,.626,.706))
     triangle(c,m,ease(t,.65,.747),z)
     trace(c,screen(*FIRST),screen(0,0),ease(t,.671,.746),GOLD)
     trace(c,screen(0,0),screen(0,m),ease(t,.748,.851),TEAL)
     fixed(c,a)
+    if dial:
+        with layer(c,dial):
+            tools.axle(c,screen(*FIRST),21,GOLD)
     spot(c,screen(*FIRST),GOLD,ease(t,.18,.314))
     tex(c,'(-1)^2+0^2=1',(RIGHT,427),62,GOLD,show(t,.166,.274,.495,.584))
     tex(c,r'x=\frac{1}{2}',(RIGHT,614),77,GOLD,show(t,.36,.42,.501,.56))
@@ -287,10 +356,47 @@ def slope(c,t):
     tex(c,r'm=\frac{1}{2}',(RIGHT,658),84,TEAL,ease(t,.828,.937))
 
 
+def _squares(c,triangle,t):
+    """Build 9, 16 and 25 equal area tiles on the three sides.
+
+    The hypotenuse is a radius. The length of a tile edge, including
+    those on the rotated square, is therefore one fifth of a unit.
+    """
+    for j,(p,q,n,col) in enumerate(zip(triangle,triangle[1:]+triangle[:1],
+                                      (3,4,5),(GOLD,PINK,BLUE))):
+        vx,vy=(q[0]-p[0])/n,(q[1]-p[1])/n
+        def at(x,y):
+            return p[0]+x*vx-y*vy,p[1]+x*vy+y*vx
+        for row in range(n):
+            for i in range(n):
+                b=.805+j*.038+.004*row+.0025*i
+                f=ease(t,b,b+.041)
+                if not f:
+                    continue
+                # Hinges open along the measured edge.
+                vertices=[at(x,y) for x,y in ((i,row),(i+1,row),(i+1,row+f),
+                                              (i,row+f))]
+                shade(c,vertices,col,(.13+.08*((row+i)%2)+.14*sin(pi*f))*f)
+                # The same nine gold tiles reappear in the middle. The
+                # surrounding ring has exactly as many tiles as the pink side.
+                if j==2:
+                    inside=1<=row<=3 and 1<=i<=3
+                    onset=.923 if inside else .951
+                    light=ease(t,onset+.002*(row+i),onset+.024+.002*(row+i))
+                    shade(c,vertices,GOLD if inside else PINK,.37*light)
+                path(c,vertices+[vertices[0]],col,1.8,.66*f)
+        f=ease(t,.887+j*.033,.94+j*.026)
+        if f:
+            border=[at(x,y) for x,y in ((0,0),(n,0),(n,n),(0,n),(0,0))]
+            path(c,border,col,3.2,.93*f)
+            dot(c,border[2],col,4.5,.93*f,False)
+
+
 def factor(c,t):
-    axes(c)
-    disk(c)
-    through(c,.5)
+    reveal=ease(t,.798,.92)
+    axes(c,a=1-.46*reveal)
+    disk(c,1-.55*reveal)
+    through(c,.5,a=1-.76*reveal)
     triangle(c,.5,1-ease(t,.071,.18),1)
     fixed(c)
     tex(c,CIRCLE,(RIGHT,mix(218,135,ease(t,.01,.19))),mix(78,64,ease(t,.01,.19)),BLUE)
@@ -313,6 +419,8 @@ def factor(c,t):
     k=show(t,.674,.724,.817,.868)
     line(c,(RIGHT-48,763),(RIGHT-48+183*ease(t,.685,.749),763),PINK,4,k)
     start,foot,pt=screen(0,0),screen(x,0),screen(x,y)
+    if t>.805:
+        _squares(c,[start,foot,pt],t)
     shade(c,[start,foot,pt],PINK,.096*u)
     line(c,start,pt,BLUE,4,u)
     line(c,start,lerp(start,foot,u),GOLD,5,u)
@@ -322,8 +430,9 @@ def factor(c,t):
     trace(c,pt,foot,u,GOLD)
     trace(c,foot,pt,v,PINK)
     corner(c,foot,-20,-20,v)
-    line(c,pt,lerp(pt,screen(0,y),v),PINK,3,v,[9,9])
-    dot(c,screen(0,y),PINK,8,v)
+    fade=1-ease(t,.924,.996)
+    line(c,pt,lerp(pt,screen(0,y),v),PINK,3,v*fade,[9,9])
+    dot(c,screen(0,y),PINK,8,v*fade)
     dot(c,foot,GOLD,8,u)
     dot(c,screen(x,y),PINK,14)
     tex(c,r'x=\frac{3}{5}',(RIGHT-154,882),77,GOLD,u)
@@ -380,6 +489,21 @@ def slopes(c,t):
     dot(c,screen(*q),PINK,14,a)
     rev=show(t,.71,.774,.839,.906)
     trace(c,screen(*q),screen(0,m),ease(t,.71,.806),PINK,rev)
+    # A set of equally spaced slope intervals maps to a fan on the circle.
+    # The changing spacing of the rim points is the effect of projection.
+    fan=ease(t,.725,.829)
+    if fan:
+        for j in range(-8,8):
+            f=ease(t,.74+(j+8)*.009,.815+(j+8)*.009)
+            if not f:
+                continue
+            arc=[screen(*param((j+n/6)/8)) for n in range(7)]
+            col=BLUE if j%2 else TEAL
+            shade(c,[screen(*FIRST)]+arc,col,fan*f*(.104 if j%2 else .039))
+            stem=screen(0,(j+.5)/8)
+            end=screen(*param((j+.5)/8))
+            dot(c,lerp(stem,end,f),col,7,fan*sin(pi*f),False)
+            path(c,arc,col,6,fan*f)
     # Highlight the universal correspondence with a fan of rational secants.
     for j,n in enumerate(range(-9,10)):
         u=ease(t,.743+j*.009,.811+j*.009)
@@ -394,6 +518,48 @@ def slopes(c,t):
     tex(c,r'm\in\mathbb{Q}',(RIGHT-170,863),56,TEAL,ease(t,.771,.845))
     tex(c,r'\longleftrightarrow',(RIGHT-13,863),58,WHITE,ease(t,.822,.911))
     tex(c,r'(x,y)',(RIGHT+155,863),56,PINK,ease(t,.837,.929))
+
+
+def _examine(c,s,d,alpha):
+    """An optical inset. Its field and magnification stay fixed so the
+    difference between the sample at 7/4 and the circle remains visible."""
+    if alpha<=0:
+        return
+    origin=(X,Y)
+    r=133
+    mag=s*12
+    cx=1.75
+    def at(x,y):
+        return X+(x-cx)*mag,Y-y*mag
+    with layer(c,alpha):
+        # Both tangent rays start at the rim of the same small inspected disk.
+        source=screen(cx,0,s)
+        for sign in (-1,1):
+            line(c,(X+45,Y+sign*124),(source[0],Y+sign*r/12),GREY,2,.71,[5,7])
+        ring(c,source,r/12,GOLD,2.8)
+        c.save()
+        c.arc(X,Y,r,0,2*pi)
+        c.clip()
+        paint(c,BLACK,.976)
+        c.paint()
+        line(c,(X-r,Y),(X+r,Y),FAINT,2)
+        c.arc(*at(0,0),sqrt(3)*mag,-.074,.074)
+        paint(c,BLUE,6/7)
+        c.set_line_width(5)
+        c.stroke()
+        k=round(d*cx)
+        # Mark the actual separation of the abscissae. Even the
+        # closest sample (19/11) is visibly to the left of the rim.
+        for x,col in ((k/d,GOLD),(sqrt(3),BLUE)):
+            p=at(x,0)
+            line(c,p,(p[0],p[1]+42),col,2,.6,[4,6])
+            line(c,(p[0],p[1]+42),(p[0],p[1]+56),col,3)
+            dot(c,p,col,7 if col==GOLD else 4)
+        line(c,at(k/d,-49/mag),at(sqrt(3),-49/mag),WHITE,2,.9)
+        for j in (k-1,k+1):
+            dot(c,at(j/d,0),GREY,6)
+        c.restore()
+        tools.bezel(c,origin,r)
 
 
 def new_circle(c,t):
@@ -429,7 +595,9 @@ def new_circle(c,t):
     # Leave a static fraction in place while only the grid changes.
     tex(c,r'\left(\frac{a}{d},\frac{b}{d}\right)',(RIGHT,487),71,TEAL,
         show(t,.482,.545,.881,.944))
-    for j,d in enumerate([1,2,3,4,5,6,8,10,12]):
+    # Select grids with a visible near miss along the positive x-axis.
+    dens=[1,2,3,4,7,8,9,11,12]
+    for j,d in enumerate(dens):
         start=.471+j*.05
         op=show(t,start,start+.025,start+.05,start+.075)
         if op:
@@ -439,6 +607,9 @@ def new_circle(c,t):
                     bright=max(0,1-dist*d*2)
                     dot(c,screen(i/d,v/d,s),GOLD if bright else GREY,
                         max(2.3,7-d*.4)+1.8*bright,op*(.28+.67*bright),False)
+    if t>.603:
+        d=dens[min(8,max(0,int((t-.481)/.05)))]
+        _examine(c,s,d,show(t,.604,.657,.911,.957))
     tex(c,r'(x,y)\in\mathbb{Q}^2\;?',(RIGHT,487),64,TEAL,ease(t,.944,.994))
     tex(c,r'\varnothing',(RIGHT,723),99,PINK,ease(t,.573,.696))
 
@@ -457,6 +628,34 @@ def cubic(c,t):
     disc=sqrt(m**4+8*m+16)
     p=(0,1)
     r,s=((m*m+sign*disc)/2 for sign in (-1,1))
+    # Project the intersections onto a separate abscissa strip. One
+    # known (gold) root leaves two independent unknown slots. A second
+    # chosen point turns the middle quadratic into two linear factors.
+    board=show(t,.253,.365,.971,1)
+    if board:
+        at=lambda x:(g((x,0))[0],957)
+        line(c,at(-2.4),at(2.4),FAINT,2.5,board)
+        for k in range(-10,11):
+            x,y=at(k/4)
+            h=12 if k%4==0 else 4
+            line(c,(x,y-h),(x,y+h),GREY,2,board*(.8 if h==12 else .39))
+        for k,x in enumerate((0,r,s)):
+            first=.315+k*.062
+            u=ease(t,first,first+.094)
+            col=GOLD if k==0 else PINK
+            pt=at(x)
+            path(c,[g((x,0)),pt],col,2,board*u*.46,u)
+            trace(c,g((x,0)),pt,u,col,board)
+            if u:
+                ring(c,pt,19,col,3,board*u)
+                dot(c,pt,col,9,board*u)
+                if k==2:
+                    ring(c,pt,19,GOLD,3,board*ease(t,.901,.94))
+                    dot(c,pt,GOLD,9,board*ease(t,.901,.94))
+                flash=show(t,.465,.499,.558,.596) if not k else show(t,.521,.584,.685,.786)
+                if flash:
+                    ring(c,pt,30,col,3,flash)
+                    ring(c,g((x,1+m*x)),25,col,3,flash)
     g.secant(c,p,(s,1+m*s),1,ease(t,.09,.176))
     g.mark(c,p,GOLD,ease(t,.081,.135))
     for j,x in enumerate((r,s)):
@@ -485,7 +684,10 @@ def cubic(c,t):
     tex(c,r'y=1',(RIGHT,352),70,WHITE,z)
     tex(c,'x(x-2)(x+2)=0',(RIGHT,529),68,WHITE,z)
     spot(c,g((0,1)),GOLD,ease(t,.827,.939))
-    spot(c,g((s,1+m*s)),PINK,ease(t,.925,.999))
+    select=ease(t,.901,.94)
+    if select:
+        g.mark(c,(s,1+m*s),GOLD,select)
+    spot(c,g((s,1+m*s)),GOLD,ease(t,.925,.999))
 
 
 WIDE=View(877,579,264,162,118,1819,166,985)
@@ -549,7 +751,7 @@ def smooth(c,t):
         dot(c,g((x,0)),col,9,phase)
     heading=(mix(959,530,k),90)
     tex(c,r'y^2=x^3+ax+b',heading,65,BLUE,ease(t,.108,.174)*(1-ease(t,.774,.851)))
-    tex(c,r'a,b\in\mathbb{Q}',(1527,91),55,WHITE,show(t,.18,.259,.336,.413))
+    tex(c,r'a,b\in\mathbb{Q}',(1346,91),55,WHITE,show(t,.18,.259,.336,.413))
     tex(c,EQ,heading,mix(65,56,k),BLUE,ease(t,.855,.946))
     for x,start,finish in [(0,.456,.543),(1,.617,.714)]:
         a=show(t,start,start+.041,finish-.034,finish)
@@ -581,4 +783,8 @@ def smooth(c,t):
 
 
 def draw(c,i,t):
+    if i==7 and t<.344:
+        from salon import visit
+        visit(c,t,smooth)
+        return
     (number_line,circle,slope,factor,slopes,new_circle,cubic,smooth)[i](c,t)

@@ -6,6 +6,7 @@ the third intersection and the reflection are all in the same chart.
 from math import cos, sin, pi, sqrt
 from typing import NamedTuple
 from ink import *
+import instruments as tools
 
 P, Q, R = (0, 1), (2, 1), (-2, 1)
 PQ, PP, PPQ = (-2, -1), (4, 7), (3, -4)
@@ -188,6 +189,19 @@ def check(c,g,t):
         p=g(pt)
         u=ease(t,start,start+.059)
         z=u*(1-ease(t,.796,.916))
+        # Turning the square root into a height gives two choices. Keep
+        # the negative root as a hollow ghost when we take the positive.
+        mirror=g((x,-1))
+        zz=z*_window(t,start+.06,start+.1,start+.235,start+.308)
+        far=lerp(foot,mirror,rise)
+        ring(c,far,12,col,3,.67*zz)
+        line(c,foot,far,col,2,.53*zz,[8,8])
+        for j in range(1,10):
+            for sign in (-1,1):
+                f=lerp(foot,p,sign*j/10)
+                wide=10 if j==5 else 5
+                line(c,(f[0]-wide,f[1]),(f[0]+wide,f[1]),col,2,
+                     (z if sign>0 else .53*zz)*ease(rise,j/10-.1,j/10))
         dot(c,foot,col,8,z)
         line(c,foot,lerp(foot,p,rise),col,3,z,[8,8])
         _travel(c,foot,p,rise,col)
@@ -215,18 +229,42 @@ def same_line(c, i, t):
     if k<.266:
         with layer(c,1-ease(k,0,.266)):
             check(c,g,1)
-    # Trace the very same chord from different pairs of points. The
-    # second pass starts at R and visits P before arriving back at Q.
-    h=ease(t,.169,.439)
-    again=ease(t,.627,.94)
-    g.secant(c,P,Q,1-.69*bump(t,.548,.919),h)
-    g.secant(c,R,P,_window(t,.595,.728,.854,.995),again,GOLD,5)
-    for a,b,p,q,col in [(.174,.316,P,Q,WHITE),(.313,.416,P,R,WHITE),
-                        (.633,.783,R,P,GOLD),(.784,.924,P,Q,GOLD)]:
-        _travel(c,g(p),g(q),ease(t,a,b),col)
+    # Shift the two guide pins by one point-spacing, then redraft
+    # the line from those anchors. The rule spans all three intersections.
+    for repeat,begin,end in [(False,.118,.456),(True,.564,.911)]:
+        w=_window(t,begin,begin+.077,end,end+.07)
+        if w>0:
+            p,q=(R,P) if repeat else (P,Q)
+            low,high=(-3,2.5) if repeat else (-2.5,3)
+            y=g(p)[1]
+            with clip(c,85,180,1750,680),layer(c,w):
+                dy=64*(1-w)
+                tools.rule(c,(g((low,1))[0],y+dy),(g((high,1))[0],y+dy),49,110,not repeat)
+                for loc,col in [(p,GREEN if repeat else GOLD),(q,GOLD if repeat else PINK)]:
+                    tools.axle(c,(g(loc)[0],y+dy+34),17,col)
+    # Keep pen and drawn endpoint together on each stroke.
+    y=g(P)[1]
+    for repeat in (False,True):
+        start,turn,end=(.633,.783,.924) if repeat else (.174,.316,.416)
+        if t<=start:
+            continue
+        alpha=_window(t,.595,.728,.874,.995) if repeat else 1-.69*bump(t,.548,.919)
+        color=GOLD if repeat else WHITE
+        strokes=((R,P),(P,Q)) if repeat else ((P,Q),(P,R))
+        for j,(p,q) in enumerate(strokes):
+            u=ease(t,start,turn) if j==0 else ease(t,turn,end)
+            if not u:
+                continue
+            tip=lerp(g(p),g(q),u)
+            if q==Q or q==R:
+                at=end if j else turn
+                edge=g.r if q==Q else g.l
+                tip=lerp(tip,(edge,y),ease(t,at,at+.032))
+            line(c,g(p),tip,color,5 if repeat else 4,alpha)
+            _travel(c,g(p),g(q),u,color)
     pair(c,g,ease(k,0,.266),ease(k,0,.266)*(1-.75*bump(t,.554,.896)),
          bump(t,.72,.859),bump(t,.849,.983)+bump(t,.285,.391))
-    g.mark(c,R,GREEN,ease(t,.373,.428),bump(t,.395,.546)+bump(t,.58,.713))
+    g.mark(c,R,GREEN,ease(t,.39,.431),bump(t,.395,.546)+bump(t,.58,.713))
     tex(c,'(-2,1)',g.offset(R,-107,-61),50,GREEN,ease(t,.392,.49))
     tex(c,'y=1',(965,90),56,WHITE,ease(t,.21,.33))
 
@@ -259,7 +297,18 @@ def rational_line(c,g,t,a):
     # Count the three vertical and the five horizontal unit intervals.
     p,q,foot=g(A),g(B),g((3,1))
     v,u=ease(t,.555,.657),ease(t,.645,.745)
-    _shade(c,[p,foot,q],TEAL,.087*u*a)
+    _shade(c,[p,foot,q],TEAL,.066*u*a)
+    # Each of the five steps has exactly the same rise/run as the
+    # original triangle. The intercept occurs after precisely two steps.
+    for j in range(5):
+        frac=ease(t,.707+.014*j,.758+.014*j)
+        low,high=lerp(p,q,j/5),lerp(p,q,(j+1)/5)
+        knee=(high[0],low[1])
+        op=a*frac
+        _shade(c,[low,knee,high],TEAL,.19*op)
+        line(c,low,knee,GREEN,2.8,.82*op)
+        line(c,knee,high,PINK,2.8,.82*op)
+        dot(c,high,WHITE,4,.88*op,False)
     for n,start,end,col,phase in [(3,q,foot,PINK,v),(5,p,foot,GREEN,u)]:
         line(c,start,lerp(start,end,phase),col,3,phase*a)
         _travel(c,start,end,phase,col,a)
@@ -294,6 +343,25 @@ def _coefficient(c,t,a):
         return
     # The factors stay fixed as the chosen terms change. Brackets are
     # separate from the terms, so neither the spacing nor the baseline jumps.
+    # Each product is collected from three pieces. Send the constant
+    # to the left of the two x's, then release the next choice.
+    for i,ink in enumerate((GREEN,PINK,GOLD)):
+        begin=.382+i*.05
+        w=show*_window(t,begin,begin+.011,begin+.041,begin+.054)
+        if not w:
+            continue
+        dest=x+178*(i-1)-39
+        for k in range(3):
+            start=x+178*(k-1)-39+(24 if i==k else -41)
+            stop=dest+(-24 if i==k else 24)
+            pts=[]
+            for n in range(33):
+                f=n/32
+                pts.append((mix(start,stop,ease(f)),521+95*f))
+            shade=ink if i==k else WHITE
+            length=ease(t,begin,begin+.025)
+            path(c,pts,shade,2.6,w*.57,length)
+            dot(c,(mix(start,stop,ease(length)),521+95*length),shade,5,w,False)
     for j,col in enumerate((GREEN,PINK,GOLD)):
         mid=x+178*(j-1)-39
         on=_window(t,.382+j*.05,.394+j*.05,.43+j*.05,.439+j*.05)
@@ -304,7 +372,7 @@ def _coefficient(c,t,a):
         w=ease(t,.37,.393)*(1-ease(t,.524,.553))
         line(c,(mid-57,511),(mid-25,511),WHITE,3,show*w*(1-on))
         line(c,(mid-19,511),(mid+64,511),col,4,show*on)
-        tex(c,rf'-x_{j+1}x^2',(mid,581),47,col,
+        tex(c,rf'-x_{j+1}x^2',(mid,662),47,col,
             show*ease(t,.387+j*.05,.41+j*.05))
     tex(c,'=0',(x+274,469),48,WHITE,show)
 
@@ -358,6 +426,30 @@ def algebra(c,i,t):
         roots(c,g,t if i==3 else 1,a)
 
 
+def _hinge(c,g,t):
+    """Fold the whole upper branch around the x axis, in parallel
+    projection. At the end each reflected point sits on the lower branch."""
+    turn=ease(t,.164,.324)
+    a=_window(t,.164,.188,.311,.368)
+    if not a:
+        return
+    def project(x,y,theta):
+        return g((x+.21*y*sin(theta),y*cos(theta)))
+    with clip(c,g.l,g.top,g.r-g.l,g.bottom-g.top):
+        line(c,(g.l,g.y),(g.r,g.y),TEAL,3,.68*a)
+        for pts in CURVES:
+            upper=[p for p in pts if p[1]>=-1.e-10]
+            moved=[project(*p,pi*turn) for p in upper]
+            base=[g((upper[-1][0],0)),g((upper[0][0],0))]
+            _shade(c,moved+base,TEAL,.13*a)
+            path(c,moved,TEAL,5,a)
+        for x,col in [(0,GOLD),(2,PINK),(-1.06,TEAL),(-1.64,TEAL),(2.22,TEAL)]:
+            y=sqrt(x**3-4*x+1)
+            sweep=[project(x,y,pi*k/64) for k in range(65)]
+            path(c,sweep,col,2,.52*a,turn)
+            dot(c,project(x,y,turn*pi),col,9 if col!=TEAL else 5,a,False)
+
+
 def reflect(c,t):
     if t<.164:
         algebra(c,4,t)
@@ -366,18 +458,17 @@ def reflect(c,t):
     u=ease(t,.331,.458)
     replace=ease(t,.21,.37)
     g.graph(c)
+    _hinge(c,g,t)
     g.secant(c,P,Q,1-.67*replace)
     # Before reflecting the third point, let the viewer see that the
     # same rule would work for *either* of the two points we started with.
-    for j,(point,col) in enumerate(((P,GOLD),(Q,PINK))):
-        start=.163+j*.034
-        f=ease(t,start,start+.115)
-        h=_window(t,start,start+.036,.309,.386)
+    f=(1-cos(pi*ease(t,.164,.324)))/2
+    h=_window(t,.164,.20,.309,.386)
+    for point,col in ((P,GOLD),(Q,PINK)):
         image=g((point[0],-point[1]))
         p=g(point)
         line(c,p,lerp(p,image,f),col,3,h*.72,[7,9])
         ring(c,image,12,col,3,h*f)
-        _travel(c,p,image,f,col,h)
     pair(c,g,pp=bump(t,.462,.553),pq=bump(t,.49,.578))
     tex(c,'(-2,1)',g.offset(R,-107,-61),50,GREEN,1-replace)
     tex(c,'y=1',(965,90),56,WHITE,1-replace)
@@ -414,16 +505,29 @@ def reuse(c,t):
     tex(c,'P+Q',g.offset(PQ,121,64),50,GREEN,1-ease(u,0,.27))
     tex(c,'P+Q',g.offset(PQ,-97,118),50,GREEN,ease(u,.68,1))
     # Preserve the common pivot, moving from the old chord to the new one.
-    f=ease(t,.157,.33)
+    f=ease(t,.137,.265)
+    # A hinged arm swings through P. Its end is the projection of
+    # the old left intersection sliding down to its reflected point.
+    intensity=_window(t,.103,.164,.258,.365)
+    if intensity:
+        hand=g((-2,1-2*f))
+        with clip(c,g.l,g.top,g.r-g.l,g.bottom-g.top),layer(c,intensity):
+            _shade(c,[g(P),g(R),hand],GOLD,.125)
+            # Sliding steel insert compensates for the changing length.
+            sliding=lerp(g(P),hand,.83*g.sx/(g.sx**2+(f*g.sy)**2)**.5)
+            tools.rod(c,g(P),hand,12,tools.STEEL)
+            tools.rod(c,g(P),sliding,18)
+            tools.axle(c,g(P),26,GOLD)
+            tools.axle(c,hand,19,GREEN)
     if 0<f<1:
         paint(c,GOLD,.8*sin(pi*f))
         c.set_line_width(3)
-        c.arc_negative(*g(P),114,pi,pi-f*atan2(g.sy,g.sx))
+        c.arc_negative(*g(P),114,pi,pi-atan2(f*g.sy,g.sx))
         c.stroke()
-    g.secant(c,PQ,P,1-.68*ease(t,.64,.839),ease(t,.177,.494))
+    g.secant(c,PQ,P,1-.68*ease(t,.64,.839),ease(t,.265,.483))
     pair(c,g,1,1-u,bump(t,.091,.264))
-    _travel(c,g(PQ),g(P),ease(t,.178,.338),WHITE)
-    _travel(c,g(P),g((3,4)),ease(t,.34,.488),WHITE)
+    _travel(c,g(PQ),g(P),ease(t,.265,.377),WHITE)
+    _travel(c,g(P),g((3,4)),ease(t,.377,.478),WHITE)
     v=ease(t,.63,.843)
     _fold(c,g,PPQ,v,ease(t,.426,.51),_window(t,.535,.626,.817,.933))
     tex(c,'(3,4)',g.offset((3,4),-112,-45),47,GREEN,
@@ -444,7 +548,7 @@ def _lens(c,g,s,m,t):
     radius=158
     cx,cy=g(P)
     # The ellipse on the main chart maps to a circle under the lens.
-    mag=436
+    mag=mix(242,592,ease(t,.433,.512))
     def zoom(pt):
         return center[0]+mag*pt[0],center[1]-mag*(pt[1]-1)
     with layer(c,a):
@@ -453,7 +557,11 @@ def _lens(c,g,s,m,t):
         c.scale(1,g.sy/g.sx)
         ring(c,(0,0),g.sx*radius/mag,GREY,3,.72)
         c.restore()
-        line(c,(cx-38,cy+16),(center[0]+100,center[1]-122),GREY,2,.48,[6,8])
+        # Connect the two actual rims along their line of centers.
+        dx,dy=center[0]-cx,center[1]-cy
+        far=radius/(dx*dx+dy*dy)**.5
+        near=(radius/mag)/((dx/g.sx)**2+(dy/g.sy)**2)**.5
+        line(c,lerp((cx,cy),center,near),lerp(center,(cx,cy),far),GREY,2,.55,[6,8])
         c.save()
         c.arc(*center,radius,0,2*pi)
         c.clip()
@@ -464,13 +572,25 @@ def _lens(c,g,s,m,t):
                 k=(x*x-4)/(y+1)
                 line(c,zoom((-.5,1-.5*k)),zoom((.5,1+.5*k)),GREY,2.5,
                      .49*ease(s[0],x,x+.06)*(1-ease(t,.543,.628)))
-        curve=[zoom((x,sqrt(x**3-4*x+1))) for x in np.linspace(-.38,.25,181)]
+        curve=[zoom((x,sqrt(x**3-4*x+1))) for x in np.linspace(-.72,.25,181)]
         path(c,curve,BLUE,5)
         line(c,zoom((-.5,1-.5*m)),zoom((.5,1+.5*m)),WHITE,3.7)
         dot(c,zoom(s),PINK,11,1-ease(s[0],-.025,-.003))
         dot(c,zoom(P),GOLD,11)
         c.restore()
-        ring(c,center,radius,GREY,3,.76)
+        tools.bezel(c,center,radius)
+        # Subdivide the tiny angular gap between the secant and its
+        # limiting tangent. The radial indices coincide as S reaches P.
+        p=atan2(2,1)
+        v=atan2(-m,1)
+        def radial(angle,r):
+            return center[0]+r*cos(angle),center[1]+r*sin(angle)
+        for k in range(13):
+            angle=p-k*.04
+            line(c,radial(angle,radius-12),radial(angle,radius-(26 if k%3==0 else 20)),
+                 GREY,2,.74)
+        for angle,col in ((p,GOLD),(v,PINK)):
+            line(c,radial(angle,radius-34),radial(angle,radius-9),col,4)
 
 
 def double(c,t):
@@ -550,9 +670,12 @@ def half(c, right, split, reunite, t):
         ap=(1-ease(z,.346,.504)) if right else fading
         aq=fading if right else 1-ease(z,.346,.5)
         g.mark(c,P,GOLD,ap,bump(z,0,.234))
-        tex(c,'P',g.offset(P,53,-55),48,GOLD,ap)
+        # Allow the moving chart to enter before revealing its labels.
+        plabel=g.offset(P,53,-55)
+        qlabel=g.offset(Q,-65,-60)
+        tex(c,'P',plabel,48,GOLD,ap*ease(1870-plabel[0],0,110))
         g.mark(c,Q,PINK,aq*split,bump(z,.406,.632) if right else bump(z,0,.234))
-        tex(c,'Q',g.offset(Q,-65,-60),44,PINK,aq*split)
+        tex(c,'Q',qlabel,44,PINK,aq*split*ease(1870-qlabel[0],0,110))
         g.mark(c,PPQ,GREEN,ease(z,.982,1),bump(t,.616,.701)+bump(t,.805,.94))
         # Retain the coordinates on both axes as the cameras register.
         opacity=ease(z,.885,1)*_window(t,.602,.669,.86,.936)
@@ -566,6 +689,22 @@ def associate(c,t):
     u=ease(t,0,.131)
     v=ease(t,.68,.86)
     tex(c,'2P=(4,7)',(960,90),55,GREEN,1-ease(u,0,.46))
+    # Register the two results along the same horizontal film line.
+    # The cameras move independently, but the two crosshairs lock.
+    z=_window(t,.612,.669,.825,.89)
+    if z:
+        y=MERGED(PPQ)[1]
+        left=mix(727,960,v)
+        right=mix(1686,960,v)
+        line(c,(left,y),(right,y),GREEN,2,.61*z,[7,9])
+        for x,sign in [(left,-1),(right,1)]:
+            paint(c,GREEN,.85*z)
+            c.set_line_width(3)
+            angle=pi if sign<0 else 0
+            c.arc(x,y,39,angle-pi*.45,angle+pi*.45)
+            c.stroke()
+            for k in (-1,1):
+                line(c,(x,y+k*32),(x,y+k*48),GREEN,3,.66*z)
     half(c,False,u,v,t)
     half(c,True,u,v,t)
     tex(c,'P+(P+Q)=(P+P)+Q',(960,90),54,WHITE,ease(v,.48,1))
@@ -603,6 +742,20 @@ def _horizon(c,t):
         scale=1/(1+h*q)
         return cx+125*x*scale,base-height*q*scale
     with clip(c,1125,base-height,670,height):
+        # Draw paper rulings in the *same* projective chart as the
+        # curve. The transverse lines get closer as the page tips away.
+        for j in range(13):
+            x=(j-6)*.42
+            foot=project((x,-2.5))
+            tip=(cx+(foot[0]-cx)*(1-h),apex[1])
+            line(c,foot,tip,BLUE,1.8,a*(.45 if j in (0,12) else .23))
+        for j in range(52):
+            y=-2.5+.5*j
+            left,right=project((-2.52,y)),project((2.52,y))
+            line(c,left,right,BLUE,1.8,a*(.52 if j%5==0 else .24))
+            if j%10<5:
+                _shade(c,[left,right,project((2.52,y+.5)),project((-2.52,y+.5))],
+                       BLUE,.063*a)
         # A second image of the same elliptic curve locates the verticals.
         for j,points in enumerate(CURVES):
             arc=[project(p) for p in points if p[1]>=-2.58]
@@ -720,7 +873,18 @@ def summary(c,t):
         focus=max(on,ease(t,.72,.792)*(1-.36*(j>0)*bump(t,.84,1)))
         width,_=tex(c,law,(1460,y),size,WHITE,ease(t,start,end)*(.54+.46*focus))
         if j==0:
-            line(c,(1460-width/2,y+52),(1460+width/2,y+52),BLUE,4,bump(t,.835,1))
+            # Track the same symbols from the left sum to the right
+            # sum. The inner arc and outer arc have different radii.
+            for k,col in [(0,GOLD),(1,PINK)]:
+                span=width*.5-17-100*k
+                travel=max(ease(t,.14+.035*k,.211+.035*k)*(1-ease(t,.277,.321)),
+                           ease(t,.811+.042*k,.905+.042*k))
+                w=max(_window(t,.145,.203,.272,.312),_window(t,.802,.872,.97,1))
+                def arc(u):
+                    return 1460-span*cos(pi*u),y+38+(64-40*k)*sin(pi*u)
+                if w:
+                    path(c,[arc(n/72) for n in range(73)],col,3,.89*w,travel)
+                    dot(c,arc(travel),col,6,w,False)
     tex(c,r'E(\mathbb{Q})',(1460,880),62,BLUE,ease(t,.7,.813))
     z=ease(t,.75,.81)
     finale=_window(t,.806,.86,.955,1)

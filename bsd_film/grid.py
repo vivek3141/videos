@@ -194,24 +194,327 @@ def twice(c,p,u,a,col):
     pulse(c,O,ease(u,.89,1),col,a)
 
 
+# The same graduated brass and glass appear on the torsion dial,
+# the integer carriage, and later on the remainder clock.
+BRASS = ('#53321E','#C47E41','#FEDE96','#FFF7D6','#BB743A','#6E411F','#FAD391')
+INKGLASS = ('#163044','#0A1F2D','#112837','#203847','#0D1820')
+
+
+def metal(c,p,q,stops=BRASS,a=1):
+    grad=cairo.LinearGradient(*p,*q)
+    for i,col in enumerate(stops):
+        grad.add_color_stop_rgba(i/(len(stops)-1),*rgb(col),clamp(a))
+    c.set_source(grad)
+
+
+def plaque(c,points,p,q,stops=BRASS,a=1):
+    if a<=0:
+        return
+    metal(c,p,q,stops,a)
+    c.move_to(*points[0])
+    for v in points[1:]:
+        c.line_to(*v)
+    c.close_path()
+    c.fill()
+
+
+@lru_cache(50)
+def jewel_glass(col):
+    g=cairo.RadialGradient(-.33,-.44,.05,-.19,-.19,1.25)
+    for i,f in ((0,1.2),(.19,1.09),(.5,.88),(.775,.32),(.89,.52),(1,.95)):
+        g.add_color_stop_rgb(i,*[clamp(k*f) for k in rgb(col)])
+    return g
+
+
+def jewel(c,p,col,r,a):
+    if a<=0 or r<=0:return
+    c.save()
+    c.translate(*p)
+    c.scale(r,r)
+    c.arc(0,0,1,0,2*pi)
+    c.set_source(jewel_glass(col))
+    if a<1:
+        c.clip()
+        c.paint_with_alpha(a)
+    else:
+        c.fill()
+    dot(c,(-.34,-.49),WHITE,.17,.91*a,False)
+    c.restore()
+
+
+def oval(c,p,w,h,thick,a,gradient=BRASS):
+    c.save()
+    c.translate(*p)
+    metal(c,(-w,-h),(w,h),gradient,a)
+    c.save()
+    c.scale(w,h)
+    c.arc(0,0,1,0,2*pi)
+    c.restore()
+    c.set_line_width(thick)
+    c.stroke()
+    c.restore()
+
+
+def rotor(c,z,a):
+    """An exact half-turn each time T is added. The two sockets are fixed."""
+    if not a:return
+    center=RIGHT,527
+    turn=sum(ease(z,s,s+(.091 if j<2 else .077))
+             for j,s in enumerate((.678,.779,.877,.964)))
+    # The ellipse is a circular brass flywheel tilted away from the camera.
+    def pos(f,r=1):
+        return offset(center,-r*231*cos(pi*f),-r*136*sin(pi*f))
+    for r,h,k in ((1.11,14,.52),(1.11,0,1),(.911,0,.76)):
+        oval(c,offset(center,0,h),231*r,136*r,7 if r>1 else 3,a*k)
+    for j in range(60):
+        col=WHITE if j%5==0 else GOLD
+        line(c,pos(j/30,1.043 if j%5==0 else 1.071),
+             pos(j/30,1.088),col,2.4 if j%5==0 else 1.8,.7*a)
+    for j in range(6):
+        f=turn+j/3
+        u,v=pos(f-.053,.12),pos(f+.053,.12)
+        w,x=pos(f+.022,.909),pos(f-.022,.909)
+        plaque(c,[u,v,w,x],u,v,BRASS,.55*a)
+    oval(c,center,50,29,5,a)
+    jewel(c,center,GOLD,18,a)
+    # A travelling spot makes the periodicity visible even with no formula.
+    speed=sum(sin(pi*ease(z,s,s+(.091 if j<2 else .077))) for j,s in enumerate((.678,.779,.877,.964)))
+    for j in range(14):
+        f=turn-.013*(14-j)*speed
+        if f>0:
+            dot(c,pos(f),GOLD,3+j*.56,a*.58*(j+1)*speed/14,False)
+    jewel(c,pos(turn),GOLD,17,a)
+
+
+def runner(c,y,x1,x2,a,broad=False):
+    if a<=0 or x2<=x1:return
+    half=20 if broad else 11
+    plaque(c,[(x1,y-half),(x2,y-half),(x2,y+half),(x1,y+half)],
+           (x1,y-half),(x1,y+half),INKGLASS,.88*a)
+    for sign in [-1,1]:
+        yy=y+sign*half
+        plaque(c,[(x1,yy-3),(x2,yy-3),(x2,yy+3),(x1,yy+3)],
+               (x1,yy-3),(x1,yy+3),BRASS,.95*a)
+
+
+def integer_machine(c,z,opening,a):
+    """An indexed slide rule. One click is one addition of P."""
+    if opening<=0 or a<=0:return
+    x,y=index(0)
+    l=397*opening
+    runner(c,y,x-l,x+l,a,True)
+    for n in range(-4,5):
+        q=index(n)
+        if abs(q[0]-x)>l-23: continue
+        # Bronze wells alternate with the moving glass counters.
+        dot(c,q,BLACK,17,a,False)
+        oval(c,q,17,17,2.2,a)
+        if n<4:
+            for j in range(1,6):
+                u=q[0]+j*14
+                if u>x+l-3:continue
+                line(c,(u,y+17),(u,y+9-(j==3)*5),GREY,1.7,.68*a)
+    # Move one carriage through two consecutive displacements. On the
+    # return pass the carriage stops only at the even-numbered wells.
+    for start,stop,keys,col in [
+            (4.237,4.622,[(4.284,4.417,2),(4.417,4.525,1)],GREEN),
+            (5.034,5.344,[(5.061,5.191,2),(5.192,5.287,2)],GOLD),
+            (5.459,5.88,[(5.452+.071*j,5.545+.071*j,1) for j in range(4)],TEAL)]:
+        u=gate(z,start,start+.046,stop-.037,stop)
+        if not u:continue
+        v=sum(k*ease(z,t0,t1) for t0,t1,k in keys)
+        cx,cy=index(v)
+        tick=a*u
+        for dx in [-1,1]:
+            xx=cx+27*dx
+            line(c,(xx,cy-26),(xx,cy+27),col,5.2,tick)
+            dot(c,(xx,cy-28),WHITE,4,tick,False)
+        line(c,(cx-27,cy+27),(cx+27,cy+27),col,3,tick)
+        jewel(c,(cx,cy),col,14,tick)
+
+
+def weave(c,z):
+    """The correspondence is a path for each *same* integer."""
+    for m in range(-4,5):
+        s=4.576+.034*(m+4)
+        a=gate(z,s,s+.054,s+.084,s+.151)
+        if a:
+            p,q=position(m),index(m)
+            h=(1 if m>0 else -1)*(133+11*abs(m))
+            pts=[orbit(p,q,h,i/40) for i in range(41)]
+            path(c,pts,TEAL,2.5,.58*a)
+            carry(c,p,q,h,ease(z,s,s+.135),TEAL,a,9)
+
+
+def pinboard(c,z):
+    """Each observation locks a glass pin to its own pair of coordinates."""
+    for n,begin in enumerate((2.126,2.389,2.518,2.66),1):
+        grow=ease(z,begin-.03,begin+.09)
+        a=gate(z,begin-.037,begin+.035,2.939,3.046)
+        if not a:continue
+        p=position(n)
+        x,y=p
+        u=gate(z,begin,begin+.039,begin+.091,begin+.162)
+        with clip(c,73,153,899,745):
+            for q in ((395,y),(x,525)):
+                line(c,p,lerp(p,q,grow),GOLD,2.5,u*.8,[5,8])
+            ring(c,p,20,GOLD,2.8,.54*a)
+        dst=(1211,243+n*123)
+        k=ease(z,begin,begin+.132)
+        ribbon(c,p,dst,-74 if n%2 else 86,k,GOLD,a,10)
+        if k>.73:
+            jewel(c,dst,GOLD,13,ease(k,.73,1)*a)
+
+
+def tilefield(c,g,xs,ys,opacity,depth=0):
+    """The grid is a continuous plane. The tiles are its unit squares."""
+    if opacity<=0:return
+    for j in ys:
+        for i in xs:
+            d=.035
+            corners=[g(i+d,j+d),g(i+1-d,j+d),g(i+1-d,j+1-d),g(i+d,j+1-d)]
+            # A single bevel on each top edge catches the skylight.
+            c.move_to(*corners[0])
+            for p in corners[1:]:
+                c.line_to(*p)
+            c.close_path()
+            paint(c,'#205065' if (i+j)%2 else '#276880',opacity*(.4+.06*(i+3)/6))
+            c.fill()
+            line(c,corners[2],corners[3],BLUE,1.8,.39*opacity)
+            if depth:
+                line(c,corners[0],corners[1],BLUE,depth,.16*opacity)
+
+
+def perspective_lattice(c,z,step,cx,alpha):
+    """World coordinates are the integer indices m and n. Lower the camera,
+    pan and dolly out so the finite patch first unfolds, then extends."""
+    reveal=gate(z,7.143,7.411,7.682,7.986)
+    pull=gate(z,8.512,8.755,8.97,9.197)
+    pitch=.923*reveal+1.113*pull
+    turn=-.269*reveal+.364*pull
+    focus=step*(1-.117*reveal-.28*pull)
+    distance=1810
+    def g(m,n):
+        u,v=m*cos(turn)-n*sin(turn),n*cos(turn)+m*sin(turn)
+        k=distance/(distance+focus*v*sin(pitch))
+        return cx+focus*k*u,531-focus*k*v*cos(pitch)
+    for n,start in [(1,7.204),(2,7.297),(-1,7.367),(-2,7.416)]:
+        u=ease(z,start,start+.095)
+        if u and alpha:
+            row=n-1 if n>0 else n
+            tilefield(c,g,range(-3,3),[row],alpha*u,4*reveal)
+    if pull>0:
+        with clip(c,55,165,1810,712):
+            # Diminish the continuation with distance instead of framing it
+            # at an arbitrary maximum value of either coordinate.
+            def flank(i,j):
+                p=g(i,j)
+                u=clamp(.54*(max(0,abs(i)-3)+max(0,abs(j)-2))/6)
+                inside=min((p[0]-64)/192,(1856-p[0])/192,(p[1]-178)/102,(870-p[1])/102)
+                return p,alpha*ease(pull,.83*u,.47+.53*u)*(1-.77*u)*ease(inside)
+            for j in range(-5,10):
+                for i in range(-10,11):
+                    if abs(i)<=3 and abs(j)<=2:continue
+                    p,a=flank(i,j)
+                    if not a:continue
+                    col=GOLD if not j else PINK if not i else GREY
+                    dot(c,p,col,max(3,6-.33*j),a*.78,False)
+                    # Draw to both inside boundaries so the near edge and
+                    # far edge are connected to the same infinite lattice.
+                    for m,n in ((i-1,j),(i,j+1),(i+1,j),(i,j-1)):
+                        inner=abs(m)<=3 and abs(n)<=2
+                        if not inner and (m>i or n<j):continue
+                        q,b=flank(m,n)
+                        b=1 if inner else b
+                        if not b:continue
+                        line(c,p,q,BLUE,1.9,min(a,b)*.38)
+    return g
+
+
+def exchange(c,z,alpha):
+    """Pair up the nine corresponding torsion sockets before they turn."""
+    k=ease(z,.464,.549)
+    if not k:return
+    for i in (-1,1):
+        runner(c,622+120*i*k,293,1627,alpha*k)
+    for n in range(-4,5):
+        x=960+n*143
+        t=ease(z,.533+.009*abs(n),.653+.009*abs(n))
+        if 0<t<1:
+            oval(c,(x,622),44,120,2,.65*alpha*sin(pi*t))
+            p=orbit((x,502),(x,742),44,t)
+            q=orbit((x,742),(x,502),44,t)
+            line(c,p,q,GREY,2.4,alpha*.65*sin(pi*t))
+            jewel(c,(x,622),WHITE,6.8,alpha*sin(pi*t))
+
+
+def fork(c,z,g):
+    """Hinge the second carrier away from the first. Once open, mark
+    the common pivot before the audience reads mP = nQ."""
+    t=ease(z,6.299,6.488)
+    a=gate(z,6.177,6.298,7.019,7.147)
+    if not a:return
+    x,y=g(0,0)
+    for j in range(2):
+        u=a*(gate(z,6.294,6.373,7.019,7.147) if j else 1)
+        if not u: continue
+        length=(262 if j else 365)*ease(z,6.164,6.323)
+        c.save()
+        c.translate(x,y)
+        if j:c.rotate(-pi*t/2)
+        runner(c,0,-length,length,u)
+        for m in range(1,3 if j else 4):
+            for side in [-1,1]:
+                q=(side*m*107,0)
+                if m*107>length-17:continue
+                oval(c,q,16,16,2.6,u)
+        c.restore()
+    if t:
+        # Two curved braces serve as an angle scale as the rails open.
+        for sign in [-1,1]:
+            pts=[(x+sign*75*cos(j*pi*t/60),y-sign*75*sin(j*pi*t/60)) for j in range(31)]
+            path(c,pts,TEAL,2.5,a*.87)
+        for j in range(1,9):
+            if j>t*9:break
+            dx,dy=cos(j*pi/18),-sin(j*pi/18)
+            line(c,(x+66*dx,y+66*dy),(x+74*dx,y+74*dy),TEAL,2.7,a)
+    oval(c,(x,y),21,21,5,a)
+
+
+def doubled(c,p,q,b,col,alpha):
+    """Lift each tracer onto the right-hand strand, then send both
+    copies of this torsion point to exactly the same destination."""
+    if b<=0:return
+    for sign in (-1,1):
+        v=0 if b==1 else 26*sign*(1-b)
+        pts=[orbit(p,q,v,j/26) for j in range(27)]
+        path(c,pts,col,2.3,.46*alpha,b)
+        if b<1:
+            jewel(c,orbit(p,q,v,b),col,9.5,alpha)
+    t=ease(b,.69,1)
+    ring(c,p,20,col,2.5,.72*alpha*t)
+
+
 def cycle(c,z,tpoint):
     """The two legs of a single orbit connect the identity and T."""
     left,right=(RIGHT-231,527),(RIGHT+231,527)
     a=gate(z,.633,.706,1.028,1.155)
     if not a:
         return
+    rotor(c,z,a)
     # The present point is O after two additions. Start by returning to T.
     for j,(p,q,col,s) in enumerate([(left,right,WHITE,O_TEX),(right,left,GOLD,'T')]):
-        dot(c,p,col,13,a)
-        tex(c,s,offset(p,-63 if not j else 63,0),53,col,a)
+        jewel(c,p,col,13,a)
+        tex(c,s,offset(p,-91 if not j else 91,0),53,col,a)
         v=ease(z,.678+.101*j,.761+.097*j)
-        arch(c,p,q,136,v,GOLD,a*.83)
-        tex(c,'+T',(RIGHT,345+364*j),48,GOLD,a*v)
+        f=j
+        pts=[(RIGHT-231*cos(pi*(f+m/50)),527-136*sin(pi*(f+m/50))) for m in range(51)]
+        path(c,pts,GOLD,3.8,a*.95,v)
+        arrow(c,pts[41],pts[43],GOLD,3.5,a*ease(v,.867,1),21)
+        tex(c,'+T',(RIGHT,308+438*j),48,GOLD,a*v)
     for j,start in enumerate((.678,.779,.877,.964)):
         end=start+(.091 if j<2 else .077)
-        p,q=(left,right) if not j%2 else (right,left)
-        u=ease(z,start,end)
-        carry(c,p,q,136,u,GOLD,a,14)
+        q=right if not j%2 else left
         k=ease(z,end-.024,end+.054)
         pulse(c,q,k,GOLD,a)
         pulse(c,tpoint if not j%2 else O,k,GOLD,a)
@@ -222,6 +525,14 @@ def cycle(c,z,tpoint):
 
 def finite(c,z):
     E0.show(c,ease(z,.0,.163))
+    if z<.633:
+        k=gate(z,.349,.393,.456,.512)
+        for col,sg in [(PINK,1),(GOLD,-1)]:
+            if k:
+                v=ease(z,.337,.52)
+                pts=[(RIGHT-151+302*i/48,512+sg*(1-v)*121*sin(i*pi/48)) for i in range(49)]
+                path(c,pts,col,3,k*.58)
+                jewel(c,pts[24],col,9,k)
     tpoint=E0((1,0))
     ta=ease(z,.185,.278)
     oa=ease(z,.564,.644)
@@ -239,8 +550,8 @@ def finite(c,z):
         dot(c,location,col,11,k)
     tex(c,"T=(1,0)",(RIGHT,mix(518,326,ease(z,.28,.382))),64,GOLD,gate(z,.181,.274,.548,.607))
     tex(c,"-T=(1,0)",(RIGHT,699),59,PINK,gate(z,.326,.404,.459,.502))
-    line(c,(RIGHT-199,512),(RIGHT+199,512),FAINT,2.5,gate(z,.286,.361,.447,.513),[7,8])
-    arrow(c,(RIGHT+113,397),(RIGHT+113,397+231*ease(z,.315,.42)),PINK,3,gate(z,.309,.353,.446,.513))
+    line(c,(RIGHT-199,512),(RIGHT+199,512),FAINT,2.5,gate(z,.316,.366,.447,.513),[7,8])
+    arrow(c,(RIGHT+180,397),(RIGHT+180,397+231*ease(z,.315,.42)),PINK,3,gate(z,.309,.353,.446,.513))
     tex(c,"-T=T",(RIGHT,699),59,PINK,gate(z,.509,.535,.564,.615))
     twice(c,tpoint,ease(z,.531,.676),gate(z,.519,.558,.681,.735),WHITE)
     infinity(c,oa)
@@ -270,18 +581,17 @@ def finite(c,z):
         alpha=ease(v,.82,1)*a
         b=ease(z,1.499+.036*j,1.663+.036*j)
         if b:
-            dest=lerp(q,right,b)
-            line(c,q,dest,col,3.4,.64*a)
-            carry(c,q,right,0,b,col,a,11)
+            doubled(c,q,right,b,col,a)
             pulse(c,right,ease(z,1.63+j*.036,1.723+j*.036),col,a)
-        dot(c,q,col,11,alpha)
+        jewel(c,q,col,13,alpha)
         tex(c,s,(1272,q[1]),49,col,alpha,'right')
         tick=ease(z,1.725+.036*j,1.834+.036*j)
         nudge(c,q,col,tick,a)
         nudge(c,p,col,tick,a)
     tex(c,r'\times\,2',(1535,218),55,WHITE,ease(z,1.373,1.5)*a)
     b=ease(z,1.583,1.665)*a
-    ring(c,right,13,WHITE,4,b)
+    ring(c,right,22,WHITE,2.3,b*.8)
+    jewel(c,right,WHITE,13,b)
     tex(c,O_TEX,(1781,524),53,WHITE,b)
 
 
@@ -374,6 +684,7 @@ def one(c,z):
     else:
         E1.show(c)
     if z<3.049:
+        pinboard(c,z)
         table(c,z,1-ease(z,2.974,3.049))
     demo=gate(z,4.092,4.19,4.588,4.704)
     evens=gate(z,5.035,5.171,5.621,5.762)
@@ -388,7 +699,9 @@ def one(c,z):
         arch(c,index(0),index(2),96,ease(z,4.284,4.417),GOLD,demo)
         arch(c,index(2),index(3),63,ease(z,4.417,4.525),GREEN,demo)
     infinity(c,gate(z,3.016,3.091,5.939,6))
-    integer_line(c,ease(z,3.068,3.235),a)
+    weave(c,z)
+    integer_machine(c,z,ease(z,3.068,3.235),a)
+    integer_line(c,ease(z,3.068,3.235),a*.46)
     for n in [0,1,2,3,4,-1,-2,-3,-4]:
         j=abs(n)
         p,q=position(n),index(n)
@@ -421,7 +734,7 @@ def one(c,z):
         ribbon(c,p,q,(-1 if n<0 else 1)*(73+j*13),v,col,a)
         if v>.86:
             f=ease(v,.86,1)*strength
-            dot(c,q,col,11,f)
+            jewel(c,q,col,13,f)
             dot(c,q,TEAL,11,neg*f,False)
             dot(c,q,GREEN,14,hot*ease(z,4.457,4.516))
             tex(c,str(n),offset(q,0,61),43,col,f)
@@ -479,7 +792,8 @@ def lattice(c,z):
     zoom=ease(z,8.034,8.165)
     alpha=gate(z,6.152,6.298,9.099,9.212)
     step=mix(107,136,zoom)
-    g=lambda m,n:(mix(RIGHT,960,zoom)+step*m,531-step*n)
+    g=perspective_lattice(c,z,step,mix(RIGHT,960,zoom),alpha)
+    fork(c,z,g)
     for sign in [-1,1]:
         arrow(c,g(0,0),g(sign*3.78*ease(z,6.164,6.323),0),GOLD,3.8,alpha*.77,18)
         v=gate(z,6.366,6.54,7,7.117)+ease(z,7.164,7.406)
@@ -496,16 +810,16 @@ def lattice(c,z):
                 if m:
                     line(c,g(m,-2.5),g(m,2.5),FAINT,2.7,alpha*.76*ease(z,7.405,7.499))
                 f=ease(z,6.159+.042*abs(m),6.252+.044*abs(m))
-                dot(c,q,GOLD if m else WHITE,10 if m else 13,alpha*f)
+                jewel(c,q,GOLD if m else WHITE,12 if m else 15,alpha*f)
                 if m:
                     tex(c,mult(m),offset(q,0,54),42,GOLD,gate(z,6.213+.023*abs(m),6.348,7.117,7.207))
                     nudge(c,q,GOLD,ease(z,6.223+.033*abs(m),6.32+.04*abs(m)))
             elif m==0:
                 v=gate(z,6.388+.026*abs(n),6.507+.024*abs(n),7,7.117)
-                dot(c,q,PINK,11,alpha*max(u,v))
+                jewel(c,q,PINK,12,alpha*max(u,v))
                 tex(c,mult(n,'Q'),offset(q,-65 if n<0 else 63,0),42,PINK,v)
             else:
-                dot(c,q,GREY,8.5,alpha*u*.79)
+                jewel(c,q,GREY,9,alpha*u)
             if n and 0<u<1:
                 dest=g(m,mix(from_n,n,u))
                 line(c,g(m,from_n),dest,PINK,3,1-u,[7,7])
@@ -528,7 +842,7 @@ def route(c,g,z,via_q,a):
     hits=[Q,PQ,PPQ] if via_q else [P,PP,PPQ]
     for j in range(3):
         p0,p1=g(*cells[j]),g(*cells[j+1])
-        col=PINK if p0[0]==p1[0] else GOLD
+        col=PINK if cells[j][0]==cells[j+1][0] else GOLD
         when=start+j*.052
         u=ease(z,when,when+.054)
         if not u:
@@ -682,6 +996,7 @@ def ease_color(x,y):
 
 def swap(c,t,a):
     """Translate by T. Each moving counter finishes in the other row."""
+    exchange(c,t,a)
     shift=ease(t,.464,.549)
     for j in range(2):
         y=622+(-1 if not j else 1)*120*shift
@@ -701,7 +1016,7 @@ def swap(c,t,a):
             if 0<u<1:
                 path(c,[orbit(p,q,44,k/35) for k in range(36)],col,3.2,
                      f*.62*sin(pi*u),u)
-            dot(c,orbit(p,q,44,u),col,12,f)
+            jewel(c,orbit(p,q,44,u),col,14,f)
             if abs(n)<=1:
                 name=['-P',O_TEX,'P'][n+1] if not j else ['-P+T','T','P+T'][n+1]
                 tex(c,name,offset(p,0,-66 if not j else 66),43,col,f)
@@ -724,16 +1039,29 @@ def general(c,t):
         u=ease(t,.764+.012*j,.849+.012*j)
         tex(c,form,(x,280),62,col,end)
         if j==0:
+            # Pull the y²=x³−x example back into the final comparison.
+            # Its four sockets display the group, not a new axis.
+            for sign in (-1,1):
+                for u0,v0 in ((126,0),(0,126)):
+                    p=(x-63*u if u0 else x+63*sign*u,566-63*u if v0 else 566+63*sign*u)
+                    q=offset(p,u0*u,v0*u)
+                    line(c,p,q,col,2.8,end*.74)
             for m in [-1,1]:
                 for n in [-1,1]:
-                    dot(c,(x+63*m*u,566+63*n*u),col,13,end)
+                    p=(x+63*m*u,566+63*n*u)
+                    oval(c,p,20,20,3,end)
+                    jewel(c,p,{(-1,1):PINK, (1,-1):GOLD, (1,1):TEAL, (-1,-1):WHITE}[m,n],13,end)
         else:
+            if j==1:
+                runner(c,566,x-209*u,x+209*u,end)
+            else:
+                tilefield(c,lambda i,n:(x+76*i*u,566-76*n*u),range(-2,2),range(-2,2),end)
             for n in range(-2 if j==2 else 0,3 if j==2 else 1):
                 line(c,(x-230*u,566+76*n),(x+230*u,566+76*n),col,2,end*.55)
                 for m in range(-2,3):
                     if n==0 and j==2:
                         line(c,(x+76*m,566-227*u),(x+76*m,566+227*u),col,2,end*.55)
-                    dot(c,(x+76*m*u,566+76*n*u),col,10,end)
+                    jewel(c,(x+76*m*u,566+76*n*u),col,11,end)
             for sign in [1,-1]:
                 arrow(c,(x+201*sign*u,566),(x+240*sign*u,566),col,3,end,16)
         if j==2:

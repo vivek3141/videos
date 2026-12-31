@@ -8,6 +8,8 @@ from math import sin, cos, pi
 from functools import lru_cache
 from ink import *
 from chord import View, P, Q, PPQ, EQ
+from paintings import grad, polygon, light, gild, rim, ornament, box, stars, BRASS, GILT
+import random
 
 
 class Camera:
@@ -81,6 +83,66 @@ def extension(c,cam,t,a):
         line(c,surf(x,-2*u),surf(x,2*u),TEAL,2,.47*a)
 
 
+def pane(c,cam,x,y,z,a,amount):
+    """A glass plate with a cut edge, retaining the exact coordinate map."""
+    if a<=0 or amount<=0:return
+    u=x*amount
+    v=y*amount
+    pts=[cam(xx,yy,z) for xx,yy in [(-u,v),(u,v),(u,-v),(-u,-v)]]
+    with layer(c,a):
+        c.save()
+        c.move_to(*pts[0])
+        for p in pts[1:]:c.line_to(*p)
+        c.close_path()
+        c.clip()
+        fill=grad(pts[0],pts[2],'#182632','#0b1e27','#071219','#173441','#0a1523')
+        box(c,0,0,1920,1080,fill)
+        light(c,*cam(-.74*u,.28*v,z),330,123,'#3f8b9a',.2)
+        c.restore()
+        for j in [1,2]:
+            l,r=pts[j:j+2]
+            pts2=[l,r,(r[0],r[1]+8),(l[0],l[1]+8)]
+            polygon(c,pts2,grad(l,r,'#17425a','#72a3b3','#224050','#477082','#183041'))
+        path(c,pts+[pts[0]],'#8fc4ca',2.3,.83)
+        for p in pts:
+            dot(c,p,BLACK,7,1,False)
+            gild(c,*p,5.7)
+
+
+def gauze(c,cam,points,up,col,a):
+    """A curtain of vertical fibres reveals which input owns each height."""
+    if up<.001 or a<=0:return
+    top=[cam(x,y,up*z) for x,y,z in points]
+    foot=[cam(x,y) for x,y,z in points]
+    polygon(c,top+foot[::-1],col,.10*a*up)
+    for j in range(0,len(points)-4,4):
+        u=lerp(top[j],foot[j],.8)
+        line(c,top[j],u,col,2,.105*up*a)
+    for i in [1,2,3]:
+        path(c,[lerp(x,y,i*.25) for x,y in zip(top[::4],foot[::4])],col,1.2,.24*up*a)
+
+
+def lantern(c,cam,t,a):
+    """Colour a single-valued surface with a travelling section of light."""
+    if a<=0:return
+    def loc(x,y):
+        return cam(x,y,1.65+.123*x-.017*(x*x-R*R)+(.051/.285)*y)
+    f=ease(t,1.223,1.369)
+    x0=mix(-3.24,3.24,ease(t,1.269,1.437))
+    left,right=-3.24*f,3.24*f
+    for i in range(44):
+        x=mix(left,right,i/44)
+        y=mix(left,right,(i+1)/44)
+        v=max(0,1-abs(x-x0)/.88)
+        polygon(c,[loc(x,-2*f),loc(x,2*f),loc(y+.008,2*f),loc(y+.008,-2*f)],
+                TEAL,(.075+.18*v)*a)
+    if left<x0<right:
+        p,q=loc(x0,-2*f),loc(x0,2*f)
+        line(c,p,q,GILT,2,.82*a)
+        for j in range(11):
+            dot(c,lerp(p,q,j/10),WHITE,3.4,.68*a,False)
+
+
 def space(c,t):
     """Rotate the input plane while leaving the two vertical fibres fixed."""
     orbit=.11*ease(t,.388,.579)+.89*ease(t,.764,.96)
@@ -88,6 +150,7 @@ def space(c,t):
     cam=Camera((960,540+71*orbit),192-23*orbit,yaw,1.14*orbit)
     up=ease(t,.401,.607)
     a=1-ease(t,1.423,1.524)
+    pane(c,cam,3.54,2,0,.87*a,ease(t,-.043,.143))
     plane(c,cam,3.54,2.00,14,8,a=a*ease(t,0,.056),draw=ease(t,-.043,.143))
     root=ease(t,.39,.438)*a
     mismatch=1.04*(1-ease(t,1.127,1.245))
@@ -96,9 +159,11 @@ def space(c,t):
     # Keep both shadows behind both graphs when the curves cross in projection.
     if up:
         for side,col,pts in sections:
+            gauze(c,cam,pts,up,col,a*(1-.48*orbit))
             path(c,[cam(x,y) for x,y,z in pts],col,4,a*up*(.68-.29*orbit))
             for x,y,z in pts[::8]:
                 line(c,cam(x,y),cam(x,y,up*z),col,2,.19*a*up)
+    lantern(c,cam,t,gate(t,1.236,1.322,1.441,1.496))
     extension(c,cam,t,gate(t,1.236,1.315,1.423,1.504))
     for j,(side,col,pts) in enumerate(sections):
         reveal=ease(t,.132+j*.082,.349+j*.049)
@@ -132,6 +197,10 @@ def space(c,t):
             pulse(c,corr,GREEN,t,1.277,1.381,root)
         else:
             gap=up*root*(1-ok)
+            if gap:
+                light(c,*lerp(other,corr,.5),77,106,RED,.20*gap)
+                for v in (corr,other):
+                    line(c,(v[0]-14,v[1]),(v[0]+19,v[1]),RED,2.7,.92*gap)
             line(c,other,corr,RED,4,gap,[8,8])
             dot(c,other,GOLD,12,gap)
             dot(c,corr,BLUE,12,gap)
@@ -178,6 +247,7 @@ def layers(c,t):
         if a<=0:
             continue
         w=2.08
+        pane(c,cam,w,w,z,a,ease(t,start,start+.061))
         plane(c,cam,w,w,p-1,p-1,z,a)
         q=lambda x,y: cam(w*(2*x/(p-1)-1),w*(2*y/(p-1)-1),z)
         interesting=(PPQ[0]%p,PPQ[1]%p)
@@ -188,7 +258,16 @@ def layers(c,t):
             pos=q(*pt)
             dot(c,pos,BLUE,10,a*progress*(1-.49*show))
             pulse(c,pos,BLUE,t,step+.02,step+.064,a*.6)
+        # Sweep the light parallel to one input axis and make the holes
+        # in each sheet line up with the retained solutions.
+        sweep=ease(t,start+.019,start+.104)
+        lit=sin(pi*sweep)
+        if lit>0:
+            line(c,q((p-1)*sweep,0),q((p-1)*sweep,p-1),GILT,3,a*lit)
         target=q(*interesting)
+        if show:
+            ring(c,target,21,GILT,2,a*show)
+            light(c,*target,72,31,GREEN,.30*show*a)
         dot(c,target,GREEN,13,a*show)
         pulse(c,target,GREEN,t,1.813+.03*j,1.936+.03*j,a)
         hot.append(target)
@@ -259,6 +338,20 @@ def show_pencil(c,t):
     angle=.705+1.575*pivot
     first=(3-.78*cos(angle),-4-.78*sin(angle)*g.sx/g.sy)
     g.secant(c,first,PPQ,fade*(1-gate(t,2.698,2.799,3.009,3.057)),one,WHITE,4)
+    wheel=gate(t,2.647,2.709,2.86,2.932)
+    if wheel:
+        # A direction dial. Opposite notches specify the same line.
+        ring(c,TARGET,89,BRASS,2.5,wheel)
+        ring(c,TARGET,104,BRASS,1.6,.7*wheel)
+        for j in range(72):
+            ang=j*pi/36
+            pos=lambda d:(TARGET[0]+d*cos(ang),TARGET[1]+d*sin(ang))
+            line(c,pos(90),pos(103 if j%3==0 else 96),GILT,2,wheel*.92)
+        u=ease(t,2.681,2.841)
+        for j in (-1,1):
+            z=-pi*11/12*u
+            pt=(TARGET[0]+j*90*cos(z),TARGET[1]+j*90*sin(z))
+            dot(c,pt,GILT,5,wheel)
     for k in range(12):
         u=ease(t,2.676+.0112*k,2.739+.0112*k)
         if u<=0:
@@ -379,8 +472,32 @@ def lattice(c,t):
     pulse(c,TARGET,GREEN,t,3.916,3.989)
 
 
+@lru_cache(None)
+def epilogue():
+    """The last object on the wall is the finished correspondence itself."""
+    im=cairo.ImageSurface(cairo.FORMAT_RGB24,1920,1080)
+    c=cairo.Context(im)
+    box(c,0,0,1920,1080,grad((0,0),(380,1080),'#060f19','#112232','#050d17'))
+    light(c,980,510,816,510,BLACK,.91)
+    light(c,245,1001,614,315,'#eead52',.11)
+    stars(c,1920,1080,random.Random(33),620)
+    rim(c,9,9,1902,1062,27)
+    for x in [63,1857]:
+        for y in [62,1018]:
+            ornament(c,x,y,.57)
+    return im
+
+
 def draw(c,i,t):
     clock=i+t
+    end=ease(clock,3.793,3.948)
+    if end:
+        c.set_source_surface(epilogue(),0,0)
+        c.paint_with_alpha(end)
+        c.save()
+        c.translate(960,540)
+        c.scale(1-.084*end,1-.084*end)
+        c.translate(-960,-540)
     if clock<1.53:
         space(c,clock)
     if 1.488<clock<2.21:
@@ -389,3 +506,5 @@ def draw(c,i,t):
         show_pencil(c,clock)
     if clock>3.208:
         lattice(c,clock)
+    if end:
+        c.restore()
