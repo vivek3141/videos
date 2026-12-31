@@ -18,12 +18,20 @@ from zipfile import ZipFile
 
 # Inclusive scene names for the excerpts in the review directory.
 EXCERPTS = {
-    "Opening": ("RationalCoordinates", "CountingSolutions"),
-    "Addition": ("GeneratingPoints", "GeneratingPoints"),
-    "Directions": ("Directions", "Directions"),
-    "Series-and-Zeros": ("AnalyticContinuation", "OrderOfZero"),
-    "Proof": ("SharedValues", "RecoveringAPoint"),
+    "Opening": ("opening", "opening"),
+    "Addition": ("chord", "chord"),
+    "Directions": ("grid", "grid"),
+    "Series-and-Zeros": ("analysis_plot", "analysis_plot"),
+    "Proof": ("proof", "proof"),
 }
+
+
+def source_digest():
+    root = Path(__file__).resolve().parent
+    files = [root / "bsd.py", root / "bsd_sync.py"]
+    files += sorted(p for p in (root / "bsd_film").iterdir()
+                    if p.suffix in {".py", ".json", ".gp", ".csv"})
+    return digest(json.dumps([(p.name, digest(p.read_bytes())) for p in files]).encode())
 
 
 def require(condition, reason):
@@ -36,7 +44,7 @@ def digest(data):
 
 
 def recording(docx):
-    """The first two paragraphs are the title and byline. Skip section headings."""
+    """The first three paragraphs are the title, byline and date. Skip section headings."""
     speech, layout, pictures = [], [], []
     with ZipFile(docx) as doc:
         rels = ElementTree.fromstring(doc.read("word/_rels/document.xml.rels"))
@@ -50,7 +58,7 @@ def recording(docx):
             text = "".join(t.text or "" for t in para.findall(".//{*}t")).strip()
             if text:
                 layout.append((role, text))
-                if len(layout) > 2 and not role.startswith("Heading"):
+                if len(layout) > 3 and not role.startswith("Heading"):
                     speech.extend(text.split())
             for image in para.findall(".//{*}blip"):
                 rel = next(v for k, v in image.attrib.items() if k.endswith("}embed"))
@@ -99,14 +107,17 @@ def verify(docx, folder):
 
     release = json.loads((folder / "release.json").read_text())
     require(signature == release["document"], "Document text or illustrations have changed")
-    source = Path(__file__).with_name("bsd.py")
-    require(digest(source.read_bytes()) == release["source"], "Animation source changed")
+    require(source_digest() == release["source"], "Animation source changed")
     required = {"BSD-Production.zip", "BSD-Review.mp4", "BSD-Review.srt",
                 "BSD-Reel.mp4", "scene-index.csv", "BSD-Script.docx", "BSD-Script.pdf"}
     required.update(f"BSD-{key}.{ext}" for key in EXCERPTS for ext in ("mp4", "srt"))
     require(required <= release["files"].keys(), "Missing entries in release manifest")
     for name, expected in release["files"].items():
-        require(digest((folder / name).read_bytes()) == expected, f"Changed export {name}")
+        sha = hashlib.sha256()
+        with (folder / name).open("rb") as data:
+            for block in iter(lambda: data.read(1048576), b""):
+                sha.update(block)
+        require(sha.hexdigest() == expected, f"Changed export {name}")
     print(f"Verified {len(words)} words, {len(cues)} cues, {images} images and "
           f"{len(EXCERPTS)} excerpts for {release['commit'][:7]}")
 
