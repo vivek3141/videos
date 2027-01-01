@@ -8,6 +8,7 @@ from math import cos, sin, pi, sqrt
 
 from ink import *
 import instruments as tools
+import conics
 from chord import View, CLOSE, EQ, L, M, H, between
 
 X, Y, S, RIGHT = 528, 542, 325, 1434
@@ -785,8 +786,9 @@ def smooth(c,t):
 
 
 def draw(c,i,t):
-    if i==7 and t<.344:
+    if i==10 and t<.344:
         from salon import visit
         visit(c,t,smooth)
         return
-    (number_line,circle,slope,factor,slopes,new_circle,cubic,smooth)[i](c,t)
+    (number_line,circle,slope,factor,slopes,conics.family,
+     conics.general_solution,conics.sweep,new_circle,cubic,smooth)[i](c,t)

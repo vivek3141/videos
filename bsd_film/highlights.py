@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 SHOTS = (
     ('opening', 0, 0, 501),           # Follow the brass scale to both papers.
     ('curves', 1, .126, 90),          # Compass
-    ('curves', 7, 0, 345),            # Walk through the frame and into the graph.
+    ('curves', 10, 0, 345),            # Walk through the frame and into the graph.
     ('chord', 6, .35, 135),           # Tangent under the lens
     ('grid', 8, .665, 140),           # Independent directions
     ('residues', 2, .725, 137),       # Two steps of three
@@ -45,7 +45,7 @@ def excerpt(src, start, frames, dest, fade_in=False, fade_out=False):
 def build(movies, out, timing):
     out.mkdir(parents=True, exist_ok=True)
     gallery = timing['curves']
-    excerpt(movies/'curves.mp4', sum(gallery[:7]), gallery[7], out/'BSD-Gallery.mp4')
+    excerpt(movies/'curves.mp4', sum(gallery[:-1]), gallery[-1], out/'BSD-Gallery.mp4')
     if sum(n for _, _, _, n in SHOTS) != 60*30:
         raise ValueError('Check the length of the montage')
     with TemporaryDirectory() as folder:

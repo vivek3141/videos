@@ -33,17 +33,23 @@ On the first render, typeset.py stores cropped, high-resolution masks under ~/.c
 
 The recording copy uses inline symbols with native Google Docs superscripts and subscripts. bsd_sync.py preserves these as single characters when extracting the plain caption text from Word runs. edit.py keeps the two operands of a relation or binary operation together when breaking captions. The MP4 includes selectable player-rendered text. The last command builds BSD-Review.mkv with selectable bitmap captions typeset by pdfLaTeX. Use a player with PGS support, such as VLC, to view the exact type. Both review files carry the original video stream.
 
+## From a circle to any nonsingular conic
+
+At 04:08 the line stays fixed while the curve through the gold point changes. In the next shot the axes move to that point. After translation the constant vanishes, so substituting `y = mx` gives `x((A + Bm + Cm²)x + D + Em) = 0`. For a nonzero denominator the other intersection has `x = −(D + Em)/(A + Bm + Cm²)` and `y = mx`. The vertical direction is checked separately. In the example `x² + xy + y² = 2x + y`, it gives the second point (0, 1).
+
+In conics.py the rotating line uses a direction vector instead of dividing by a slope that becomes infinite. In the example it passes through (1, 1) at angle π/4. The slides into and out of the construction share the same circle projection as curves.slopes.
+
 ## From gallery to graph
 
-At 05:02 the camera crosses the gallery. Seven original paintings use the two real branches of cubics with three distinct real roots. The central canvas and live graph use the same map from mathematical coordinates to image pixels. The glowing pinpoints at (−2, 1), (0, 1) and (2, 1) can therefore stay put as the canvas disappears. Keep the roots and this map in sync in paintings.py, salon.py and curves.py.
+At 06:29 the camera crosses the gallery. Seven original paintings use the two real branches of cubics with three distinct real roots. The central canvas and live graph use the same map from mathematical coordinates to image pixels. The glowing pinpoints at (−2, 1), (0, 1) and (2, 1) can therefore stay put as the canvas disappears. Keep the roots and this map in sync in paintings.py, salon.py and curves.py.
 
 The walls, paintings, frames and lighting are drawn locally. Set BSD_SALON_CACHE to a scratch directory to reuse the textures across test renders. Switch to an empty cache after editing the artwork. The standard render needs no cache. The optional highlights command cuts BSD-Gallery.mp4 and a one-minute BSD-Highlights.mp4 from the HD movies. Its shot list is in highlights.py.
 
 ## Reviewing a change
 
-Run `python bsd_film/check_layout.py` to sample 61 poses in each of the 56 beats. For faster checks on a single construction, use `python bsd_film/check_layout.py chord --samples 121`. The report gives the zero-based paragraph index and the time within the paragraph, from 0 to 1. It covers labels drawn with the math typesetter. Inspect lettering on the physical props separately. It flags measured boxes less than four pixels apart or inside a 22-pixel margin on the HD canvas. Faint text and exact duplicates during a dissolve are excluded. Check the footage as well, especially where a curve passes close to a coordinate.
+Run `python bsd_film/check_layout.py` to sample 61 poses in each of the 59 beats. For faster checks on a single construction, use `python bsd_film/check_layout.py chord --samples 121`. The report gives the zero-based paragraph index and the time within the paragraph, from 0 to 1. It covers labels drawn with the math typesetter. Inspect lettering on the physical props separately. It flags measured boxes less than four pixels apart or inside a 22-pixel margin on the HD canvas. Faint text and exact duplicates during a dissolve are excluded. Check the footage as well, especially where a curve passes close to a coordinate.
 
-Run `python bsd_film/check_spacing.py` to check the gap between headings and plotted objects at 16 specific moments. It draws the scene with the lettering suppressed, then measures the nearest artwork under each formula. Underlines and other intentional marks need visual review.
+Run `python bsd_film/check_spacing.py` to check the gap between headings and plotted objects at 17 specific moments. It draws the scene with the lettering suppressed, then measures the nearest artwork under each formula. Underlines and other intentional marks need visual review.
 
 For a visual continuity check, follow the point (3, −4) from its construction as 2P + Q to the grid address (2, 1). Modulo 5 it coincides with (−2, 1), and modulo 7 the two points separate. Both finite grids include one extra point at infinity in their counts. In the comparison of zeros the two graphs use equal units. The rulers compare each height with its own value at half the horizontal displacement.
 
@@ -52,7 +58,7 @@ For a visual continuity check, follow the point (3, −4) from its construction 
 | Module | Construction |
 | --- | --- |
 | opening | Travelling timeline, both preprints, a wall of 896 pages and a rational root |
-| curves | Drawing compass, projection from a known point of a conic, then a gallery of cubics |
+| curves | Drawing compass, rational parametrization of conics, then a gallery of cubics |
 | chord | Third intersection, reflection, tangent limit, two ways to add three points and the point at infinity |
 | grid | Torsion, a group isomorphism, dependence and independent generators |
 | residues | A five-position clock, complete finite grids and cumulative point counts |

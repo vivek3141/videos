@@ -17,8 +17,9 @@ import ink
 EQ = 'y^2=x^3-4x+1'
 CHECKS = [
     ('opening', 1, .548, EQ, 34),
-    ('curves', 6, .748, EQ, 52),
-    ('curves', 7, .980, EQ, 52),
+    ('curves', 5, .831, 'Ax^2+Bxy+Cy^2+Dx+Ey+F=0', 64),
+    ('curves', 9, .748, EQ, 52),
+    ('curves', 10, .980, EQ, 52),
     ('chord', 0, .750, EQ, 52),
     ('chord', 1, .530, 'y=1', 48),
     ('chord', 2, .736, EQ, 52),

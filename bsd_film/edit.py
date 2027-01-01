@@ -46,7 +46,7 @@ PHRASES = {
 
 # Do not leave a relation, a binary operation or its operand dangling
 # across two cues, even when the expression contains ordinary spaces.
-MATH_LINKS = set("+ = − × ≡ ≠ ≈ ≅ < > ≤ ≥ ⇒ ÷".split())
+MATH_LINKS = set("+ = - − × ≡ ≠ ≈ ≅ < > ≤ ≥ ⇒ ÷".split())
 
 
 def break_cost(words, i):
